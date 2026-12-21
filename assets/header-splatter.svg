@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 140" width="820" height="140" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <filter id="paperNoiseH" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="3" seed="17" result="noise"/>
+      <feColorMatrix type="matrix" values="
+        0 0 0 0 0.54
+        0 0 0 0 0.54
+        0 0 0 0 0.54
+        0 0 0 0.14 0" in="noise" result="grayNoise"/>
+      <feBlend mode="multiply" in="SourceGraphic" in2="grayNoise"/>
+    </filter>
+
+    <filter id="brushH" x="-8%" y="-20%" width="116%" height="140%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.032 0.18" numOctaves="4" seed="9" result="t"/>
+      <feDisplacementMap in="SourceGraphic" in2="t" scale="24" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+
+    <filter id="brushHFine" x="-5%" y="-15%" width="110%" height="130%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.06 0.35" numOctaves="3" seed="31" result="t2"/>
+      <feDisplacementMap in="SourceGraphic" in2="t2" scale="13" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+
+    <linearGradient id="redHead1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#c9131a"/>
+      <stop offset="55%" stop-color="#a80a10"/>
+      <stop offset="100%" stop-color="#75060a"/>
+    </linearGradient>
+    <linearGradient id="redHead2" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#8c080d"/>
+      <stop offset="50%" stop-color="#cc161d"/>
+      <stop offset="100%" stop-color="#9c090e"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Papel gris envejecido base -->
+  <rect width="820" height="140" fill="#e1e1e1" filter="url(#paperNoiseH)"/>
+
+  <!-- Sombra gris y trazos secos detrás de la pintura -->
+  <g filter="url(#brushH)" opacity="0.24" fill="#3a3333">
+    <path d="M98,-15 L230,-15 L295,155 L112,155 Z"/>
+    <path d="M310,-15 L445,-15 L395,155 L268,155 Z"/>
+  </g>
+
+  <!-- Salpicaduras y barridos rojos principales -->
+  <g filter="url(#brushH)">
+    <path d="M126,-18 L242,-18 L296,158 L108,158 Z" fill="url(#redHead1)"/>
+    <path d="M292,-18 L434,-18 L398,158 L256,158 Z" fill="url(#redHead2)" opacity="0.92"/>
+    <path d="M402,-14 L518,-14 L468,158 L374,158 Z" fill="#b90e14" opacity="0.72"/>
+    <!-- Extensión lateral inferior izquierda -->
+    <path d="M72,96 L154,68 L138,156 L62,156 Z" fill="#b50c12" opacity="0.65"/>
+  </g>
+
+  <!-- Estrías secas claras para sensación de pincelada real -->
+  <g filter="url(#brushHFine)" fill="#e1e1e1" opacity="0.52">
+    <path d="M192,-10 L206,-10 L232,148 L218,148 Z"/>
+    <path d="M342,-10 L358,-10 L328,150 L314,150 Z"/>
+    <path d="M148,18 L158,18 L142,148 L132,148 Z"/>
+    <path d="M446,-8 L462,-8 L430,148 L416,148 Z"/>
+  </g>
+
+  <!-- Oscurecimiento sutil central donde descansa el wordmark -->
+  <ellipse cx="410" cy="86" rx="95" ry="52" fill="#630509" opacity="0.18" filter="url(#brushHFine)"/>
+
+  <!-- Gotas y motas finas -->
+  <g fill="#1c1818" opacity="0.45">
+    <circle cx="88" cy="42" r="1.8"/><circle cx="62" cy="76" r="1.2"/><circle cx="534" cy="36" r="1.5"/>
+    <circle cx="556" cy="88" r="2"/><circle cx="582" cy="54" r="1.1"/><circle cx="718" cy="24" r="1.3"/>
+  </g>
+  <g fill="#b50c12" opacity="0.76">
+    <circle cx="102" cy="28" r="2.6"/><circle cx="82" cy="92" r="1.9"/><circle cx="516" cy="52" r="2.8"/>
+    <circle cx="538" cy="108" r="2.1"/><circle cx="494" cy="26" r="1.7"/><circle cx="562" cy="124" r="1.5"/>
+  </g>
+</svg>

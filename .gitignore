@@ -1,0 +1,12 @@
+# Variables de entorno (nunca subir credenciales reales)
+.env
+.env.local
+.env.*.local
+
+# Archivo generado automáticamente desde .env durante build/desarrollo
+js/env.js
+
+# Dependencias y archivos del sistema
+node_modules/
+.DS_Store
+Thumbs.db

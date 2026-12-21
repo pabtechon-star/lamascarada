@@ -1,0 +1,11 @@
+{
+  "name": "vampiro-ficha-coterie",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ficha digital interactiva de Coterie para Vampiro: La Mascarada con Supabase.",
+  "scripts": {
+    "dev": "node scripts/dev-server.js",
+    "build": "node scripts/generate-env.js",
+    "build:env": "node scripts/generate-env.js"
+  }
+}

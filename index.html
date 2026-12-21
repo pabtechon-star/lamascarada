@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vampiro: La Mascarada — Ficha de Coterie</title>
+  <meta name="description" content="Ficha digital interactiva de Coterie para Vampiro: La Mascarada. Seis páginas editables con estética editorial gótica, guardado automático, gestión de imágenes, exportación a PDF y sincronización con Supabase." />
+
+  <!-- Tipografías editoriales góticas y manuscrita -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Covered+By+Your+Grace&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="css/styles.css?v=2" />
+  <link rel="stylesheet" href="css/print.css?v=2" media="print" />
+</head>
+<body>
+  <!-- Definiciones SVG ornamentales reutilizables fieles al PDF -->
+  <svg aria-hidden="true" class="svg-defs" width="0" height="0" focusable="false">
+    <defs>
+      <!-- Ornamento gótico central para títulos principales -->
+      <g id="ornament-divider">
+        <path d="M-92,0 L-58,0 L-52,-4 L-45,0 L-36,-2 L-28,0 L-22,-6 L-12,-4 L0,-11 L12,-4 L22,-6 L28,0 L36,-2 L45,0 L52,-4 L58,0 L92,0" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M-92,0 L-58,0 L-52,4 L-45,0 L-36,2 L-28,0 L-22,6 L-12,4 L0,11 L12,4 L22,6 L28,0 L36,2 L45,0 L52,4 L58,0 L92,0" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M-11,0 L0,-9 L11,0 L0,9 Z" fill="#f7f7f6" stroke="currentColor" stroke-width="1.35" />
+        <path d="M-5.5,0 L0,-5 L5.5,0 L0,5 Z" fill="currentColor" />
+        <circle cx="-63" cy="0" r="1.8" fill="currentColor" />
+        <circle cx="63" cy="0" r="1.8" fill="currentColor" />
+        <path d="M-40,-4.5 L-31,0 L-40,4.5 L-36,0 Z" fill="currentColor" />
+        <path d="M40,-4.5 L31,0 L40,4.5 L36,0 Z" fill="currentColor" />
+        <path d="M-24,0 Q-16,-7 -12,0 Q-16,7 -24,0 Z" fill="none" stroke="currentColor" stroke-width="1" />
+        <path d="M24,0 Q16,-7 12,0 Q16,7 24,0 Z" fill="none" stroke="currentColor" stroke-width="1" />
+        <path d="M-84,-2.6 L-78,0 L-84,2.6 L-81,0 Z" fill="currentColor" />
+        <path d="M84,-2.6 L78,0 L84,2.6 L81,0 Z" fill="currentColor" />
+      </g>
+
+      <!-- Flanqueo izquierdo/derecho para Chasse, Lien, Portillon -->
+      <g id="ornament-sub-left">
+        <path d="M-18,0 L-6,0 M-11,-5 C-6,-4 -5,-1 0,0 C-5,1 -6,4 -11,5 M-4,-2.2 L0,0 L-4,2.2" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="-18" cy="0" r="1.6" fill="currentColor" />
+      </g>
+      <g id="ornament-sub-right">
+        <path d="M18,0 L6,0 M11,-5 C6,-4 5,-1 0,0 C5,1 6,4 11,5 M4,-2.2 L0,0 L4,2.2" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="18" cy="0" r="1.6" fill="currentColor" />
+      </g>
+
+      <!-- Remate lateral extremo de líneas de Dominio -->
+      <g id="ornament-cap-left">
+        <path d="M0,0 L4,0 M4,-4 L10,-4 L10,4 L4,4 Z M10,0 L16,0" fill="none" stroke="currentColor" stroke-width="1.1" />
+        <path d="M12,-4.5 C16,-4.5 16,-1.5 13,0 C16,1.5 16,4.5 12,4.5" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" />
+      </g>
+      <g id="ornament-cap-right">
+        <path d="M16,0 L12,0 M12,-4 L6,-4 L6,4 L12,4 Z M6,0 L0,0" fill="none" stroke="currentColor" stroke-width="1.1" />
+        <path d="M4,-4.5 C0,-4.5 0,-1.5 3,0 C0,1.5 0,4.5 4,4.5" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" />
+      </g>
+
+      <!-- Símbolo Ankh fino -->
+      <g id="ankh-symbol">
+        <path d="M12,3 C8.2,3 6.2,6.2 6.2,9.2 C6.2,12.8 9.2,15.8 12,18.2 C14.8,15.8 17.8,12.8 17.8,9.2 C17.8,6.2 15.8,3 12,3 Z M12,5.3 C14.2,5.3 15.4,7.2 15.4,9.2 C15.4,11.6 13.7,13.6 12,15.3 C10.3,13.6 8.6,11.6 8.6,9.2 C8.6,7.2 9.8,5.3 12,5.3 Z M12,18 L12,34 M6.5,20.8 L17.5,20.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="12" cy="20.8" r="1.4" fill="currentColor" />
+      </g>
+
+      <!-- Emblema puño / silueta gótica (decorativo) -->
+      <g id="emblem-fist">
+        <path d="M18,5 L24,7 L27,13 L25,21 L21,28 L24,33 L15,34 L12,26 L9,20 L10,13 L14,8 Z" fill="currentColor" />
+        <path d="M13,12 L16,13 M16,11 L19,12 M19,12 L22,13 M14,17 L21,18" stroke="#e5e5e5" stroke-width="1.2" stroke-linecap="round" />
+        <circle cx="16.5" cy="22" r="2.2" fill="#e5e5e5" />
+      </g>
+
+      <!-- Icono de hoja simple (esquina superior izquierda páginas 3-6) -->
+      <g id="icon-page-single">
+        <rect x="3" y="2" width="14" height="19" fill="none" stroke="currentColor" stroke-width="1.2" />
+        <path d="M7,21 L7,17 L13,17 L13,21 M10,17 L10,23" fill="none" stroke="currentColor" stroke-width="1.1" />
+        <path d="M13,2 L17,6 L13,6 Z" fill="none" stroke="currentColor" stroke-width="1" />
+      </g>
+
+      <!-- Icono de hojas dobles (esquina superior izquierda página 2) -->
+      <g id="icon-page-double">
+        <rect x="2" y="2" width="12" height="18" fill="none" stroke="currentColor" stroke-width="1.15" />
+        <path d="M5,20 L5,23 L11,23 L11,20" fill="none" stroke="currentColor" stroke-width="1" />
+        <rect x="19" y="3" width="12" height="17" fill="none" stroke="currentColor" stroke-width="1.15" />
+        <path d="M22,7 L28,7 M22,10 L28,10 M22,13 L26,13" stroke="currentColor" stroke-width="1" />
+        <path d="M19,15 L15,17 L19,19" fill="none" stroke="currentColor" stroke-width="1" />
+      </g>
+
+      <!-- Ornamento divisor fino de portada -->
+      <g id="cover-divider">
+        <line x1="-220" y1="0" x2="-38" y2="0" stroke="currentColor" stroke-width="1" opacity="0.85" />
+        <line x1="38" y1="0" x2="220" y2="0" stroke="currentColor" stroke-width="1" opacity="0.85" />
+        <path d="M-38,0 L-22,-5 L-14,0 L-6,-7 L0,-11 L6,-7 L14,0 L22,-5 L38,0 L22,5 L14,0 L6,7 L0,11 L-6,7 L-14,0 L-22,5 Z" fill="none" stroke="currentColor" stroke-width="1.1" />
+        <circle cx="0" cy="0" r="2.5" fill="currentColor" />
+      </g>
+    </defs>
+  </svg>
+
+  <!-- Barra de herramientas editorial superior (oculta al imprimir) -->
+  <header class="app-toolbar no-print" role="banner">
+    <div class="toolbar-group toolbar-left">
+      <button type="button" class="toolbar-btn toolbar-btn--primary" id="btn-open-coteries" title="Administrar fichas de Coterie">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h11A1.5 1.5 0 0 1 18 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5z" />
+          <path d="M8 8h6M8 12h6M8 16h4" />
+        </svg>
+        <span class="toolbar-btn-label" id="active-coterie-label">Sin nombre</span>
+      </button>
+    </div>
+
+    <nav class="toolbar-nav" aria-label="Páginas de la ficha">
+      <button type="button" class="page-tab is-active" data-page="1"><span>1</span> Portada</button>
+      <button type="button" class="page-tab" data-page="2"><span>2</span> Coterie</button>
+      <button type="button" class="page-tab" data-page="3"><span>3</span> Rasgos</button>
+      <button type="button" class="page-tab" data-page="4"><span>4</span> Fotos</button>
+      <button type="button" class="page-tab" data-page="5"><span>5</span> Vástagos</button>
+      <button type="button" class="page-tab" data-page="6"><span>6</span> Notas</button>
+    </nav>
+
+    <div class="toolbar-group toolbar-right">
+      <div class="save-indicator" id="save-indicator" data-state="saved" title="Estado de guardado">
+        <span class="save-dot" aria-hidden="true"></span>
+        <span class="save-text" id="save-text">Guardado</span>
+      </div>
+
+      <div class="dropdown-wrap">
+        <button type="button" class="toolbar-btn" id="btn-export-menu" aria-haspopup="true" aria-expanded="false" title="Exportar, imprimir o importar">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+          </svg>
+          <span class="toolbar-btn-label">Archivo</span>
+        </button>
+        <div class="dropdown-menu" id="export-menu" hidden>
+          <button type="button" class="dropdown-item" id="btn-export-pdf">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h4"/></svg>
+            Exportar a PDF
+          </button>
+          <button type="button" class="dropdown-item" id="btn-print-sheet">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/></svg>
+            Imprimir ficha
+          </button>
+          <div class="dropdown-sep"></div>
+          <button type="button" class="dropdown-item" id="btn-export-json">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg>
+            Descargar copia (JSON)
+          </button>
+          <button type="button" class="dropdown-item" id="btn-import-json">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 15V3m0 0L8 7m4-4 4 4M5 21h14"/></svg>
+            Importar copia (JSON)
+          </button>
+          <input type="file" id="import-json-input" accept="application/json,.json" hidden />
+        </div>
+      </div>
+
+      <button type="button" class="toolbar-btn" id="btn-open-auth" title="Cuenta">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 20c1.6-4 5-6 8-6s6.4 2 8 6" />
+        </svg>
+        <span class="toolbar-btn-label" id="auth-btn-label">Cuenta</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Banner técnico cuando faltan variables de entorno o falla la conexión -->
+  <div class="mode-banner no-print" id="mode-banner" role="alert" hidden>
+    <span id="mode-banner-text"></span>
+  </div>
+
+  <!-- Contenedor principal de las 6 páginas -->
+  <main class="desk-stage" id="desk-stage">
+    <div class="sheets-container" id="sheets-container">
+
+      <!-- ================================================================ -->
+      <!-- PÁGINA 1 — PORTADA                                               -->
+      <!-- ================================================================ -->
+      <section class="sheet-page sheet-page--cover is-active" id="page-1" data-page="1" aria-label="Página 1: Portada">
+        <div class="cover-canvas">
+          <img src="assets/cover-art.svg" alt="Ilustración gótica de portada Vampiro: La Mascarada" class="cover-bg-img" id="cover-bg-img" />
+          <div class="cover-fallback-art" aria-hidden="true"></div>
+          <div class="cover-vignette" aria-hidden="true"></div>
+
+          <!-- Emblema superior -->
+          <div class="cover-top-emblem" aria-hidden="true">
+            <svg viewBox="0 0 36 38" width="40" height="42">
+              <use href="#emblem-fist" />
+            </svg>
+          </div>
+
+          <!-- Bloque principal de título fiel a la portada -->
+          <div class="cover-hero-block">
+            <div class="cover-title-stack">
+              <span class="cover-script-coterie" aria-label="Coterie">COTERIE</span>
+              <div class="vtm-wordmark vtm-wordmark--cover">
+                <div class="vtm-rule"></div>
+                <h1 class="vtm-title">VAMPIRO</h1>
+                <div class="vtm-rule"></div>
+                <p class="vtm-subtitle">LA MASCARADA</p>
+              </div>
+              <div class="cover-ankh" aria-hidden="true">
+                <svg viewBox="0 0 24 36" width="18" height="27">
+                  <use href="#ankh-symbol" />
+                </svg>
+              </div>
+            </div>
+
+            <div class="cover-ornament-line" aria-hidden="true">
+              <svg viewBox="-230 -14 460 28" width="100%" height="26" preserveAspectRatio="xMidYMid meet">
+                <use href="#cover-divider" />
+              </svg>
+            </div>
+
+            <!-- Insignias editoriales inferiores -->
+            <div class="cover-badges" aria-hidden="true">
+              <span class="editorial-badge editorial-badge--publisher">
+                <svg viewBox="0 0 36 36" width="32" height="32">
+                  <rect width="36" height="36" rx="2" fill="#2c7fa8" />
+                  <path d="M8,22 L12,11 L17,18 L22,9 L28,22 L24,25 L19,21 L14,25 Z" fill="#eaf5fb" />
+                  <text x="18" y="32" text-anchor="middle" font-size="4.4" fill="#fff" font-family="serif" letter-spacing="0.4">EDITION</text>
+                </svg>
+              </span>
+              <span class="editorial-badge editorial-badge--wod">
+                <svg viewBox="0 0 42 42" width="36" height="36">
+                  <circle cx="21" cy="21" r="19" fill="#181212" stroke="#b92126" stroke-width="2" />
+                  <text x="21" y="25" text-anchor="middle" font-size="14" font-weight="700" fill="#f2f2f2" font-family="Cinzel, serif">W<tspan font-size="9" dy="3" fill="#d9272e">o</tspan><tspan font-size="14" dy="-3" fill="#f2f2f2">D</tspan></text>
+                </svg>
+              </span>
+              <span class="editorial-badge editorial-badge--vault">
+                <svg viewBox="0 0 42 42" width="36" height="36">
+                  <circle cx="21" cy="21" r="19" fill="#121212" stroke="#c71c22" stroke-width="1.5" />
+                  <text x="21" y="15" text-anchor="middle" font-size="4.6" fill="#d9d9d9" font-family="sans-serif" letter-spacing="0.3">ARCHIVO</text>
+                  <text x="21" y="26" text-anchor="middle" font-size="8.6" font-weight="700" fill="#ffffff" font-family="Cinzel, serif">VAULT</text>
+                </svg>
+              </span>
+            </div>
+            <div class="cover-edition-code">2209</div>
+
+            <!-- Botón de acceso principal a la ficha -->
+            <div class="cover-cta-wrap no-print">
+              <button type="button" class="cover-cta-btn" id="btn-enter-sheet">
+                Abrir Ficha de Coterie
+                <span class="cover-cta-arrow" aria-hidden="true">→</span>
+              </button>
+              <p class="cover-cta-hint" id="cover-coterie-name-hint"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- PÁGINA 2 — COTERIE Y DOMINIO                                     -->
+      <!-- ================================================================ -->
+      <section class="sheet-page" id="page-2" data-page="2" aria-label="Página 2: Coterie y Dominio">
+        <!-- Cabecera editorial con salpicadura roja -->
+        <header class="sheet-header sheet-header--tall">
+          <img src="assets/header-splatter.svg" alt="" class="header-splatter-img" aria-hidden="true" />
+          <div class="sheet-header-inner">
+            <div class="sheet-header-spacer"></div>
+            <div class="vtm-wordmark vtm-wordmark--header">
+              <div class="vtm-rule"></div>
+              <div class="vtm-title">VAMPIRO</div>
+              <div class="vtm-rule"></div>
+              <div class="vtm-subtitle">LA MASCARADA</div>
+            </div>
+            <div class="sheet-header-right">
+              <span class="header-script-coterie header-script-coterie--lg">COTERIE</span>
+              <div class="header-mini-badges" aria-hidden="true">
+                <svg viewBox="0 0 36 38" width="22" height="24" class="mini-fist"><use href="#emblem-fist" /></svg>
+                <span class="mini-badge mini-badge--blue"></span>
+                <span class="mini-badge mini-badge--wod">WD</span>
+                <span class="mini-badge mini-badge--vault">V</span>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <!-- Panel blanco de contenido -->
+        <div class="sheet-panel">
+          <span class="corner-page-icon corner-page-icon--double" aria-hidden="true">
+            <svg viewBox="0 0 34 25" width="32" height="24"><use href="#icon-page-double" /></svg>
+          </span>
+
+          <!-- A. COTERIE -->
+          <div class="sheet-section">
+            <h2 class="section-title">COTERIE</h2>
+            <div class="section-divider" aria-hidden="true">
+              <span class="divider-line"></span>
+              <svg class="divider-ornament" viewBox="-96 -12 192 24" width="168" height="22"><use href="#ornament-divider" /></svg>
+              <span class="divider-line"></span>
+            </div>
+
+            <div class="coterie-meta-grid">
+              <label class="inline-field">
+                <span class="field-label">Nombre:</span>
+                <span class="dotted-gap" aria-hidden="true"></span>
+                <input type="text" class="sheet-input-line" data-bind="coterie.name" id="field-coterie-name" autocomplete="off" />
+              </label>
+              <label class="inline-field">
+                <span class="field-label">Tipo:</span>
+                <span class="dotted-gap" aria-hidden="true"></span>
+                <input type="text" class="sheet-input-line" data-bind="coterie.coterie_type" id="field-coterie-type" autocomplete="off" />
+              </label>
+            </div>
+
+            <label class="block-field block-field--objectives">
+              <span class="field-label">Objetivo(s)</span>
+              <textarea class="sheet-textarea sheet-textarea--clean" data-bind="coterie.objectives" id="field-coterie-objectives" rows="6"></textarea>
+            </label>
+          </div>
+
+          <!-- B. DOMINIO* -->
+          <div class="sheet-section sheet-section--domain">
+            <div class="section-title-row">
+              <h2 class="section-title">DOMINIO*</h2>
+              <span class="domain-footnote">*SI PROPIO</span>
+            </div>
+            <div class="section-divider" aria-hidden="true">
+              <span class="divider-line"></span>
+              <svg class="divider-ornament" viewBox="-96 -12 192 24" width="168" height="22"><use href="#ornament-divider" /></svg>
+              <span class="divider-line"></span>
+            </div>
+
+            <!-- 1. Chasse -->
+            <div class="domain-block" data-domain="chasse">
+              <div class="sub-divider">
+                <svg class="sub-cap" viewBox="0 -6 18 12" width="18" height="12" aria-hidden="true"><use href="#ornament-cap-left" /></svg>
+                <span class="sub-line"></span>
+                <svg class="sub-flank" viewBox="-20 -6 22 12" width="20" height="12" aria-hidden="true"><use href="#ornament-sub-left" /></svg>
+                <h3 class="domain-subtitle">Chasse</h3>
+                <svg class="sub-flank" viewBox="-2 -6 22 12" width="20" height="12" aria-hidden="true"><use href="#ornament-sub-right" /></svg>
+                <span class="sub-line"></span>
+                <svg class="sub-cap" viewBox="0 -6 18 12" width="18" height="12" aria-hidden="true"><use href="#ornament-cap-right" /></svg>
+              </div>
+              <div class="domain-level-row">
+                <span class="field-label">Nivel</span>
+                <span class="dotted-leader" aria-hidden="true"></span>
+                <div class="rating-box" data-rating-bind="domains.chasse.level" data-label="Nivel de Chasse"></div>
+              </div>
+              <label class="block-field block-field--domain-desc">
+                <span class="field-label">Descripción</span>
+                <textarea class="sheet-textarea sheet-textarea--clean" data-bind="domains.chasse.description" id="field-domain-chasse-desc" rows="6"></textarea>
+              </label>
+            </div>
+
+            <!-- 2. Lien -->
+            <div class="domain-block" data-domain="lien">
+              <div class="sub-divider">
+                <svg class="sub-cap" viewBox="0 -6 18 12" width="18" height="12" aria-hidden="true"><use href="#ornament-cap-left" /></svg>
+                <span class="sub-line"></span>
+                <svg class="sub-flank" viewBox="-20 -6 22 12" width="20" height="12" aria-hidden="true"><use href="#ornament-sub-left" /></svg>
+                <h3 class="domain-subtitle">Lien</h3>
+                <svg class="sub-flank" viewBox="-2 -6 22 12" width="20" height="12" aria-hidden="true"><use href="#ornament-sub-right" /></svg>
+                <span class="sub-line"></span>
+                <svg class="sub-cap" viewBox="0 -6 18 12" width="18" height="12" aria-hidden="true"><use href="#ornament-cap-right" /></svg>
+              </div>
+              <div class="domain-level-row">
+                <span class="field-label">Nivel</span>
+                <span class="dotted-leader" aria-hidden="true"></span>
+                <div class="rating-box" data-rating-bind="domains.lien.level" data-label="Nivel de Lien"></div>
+              </div>
+              <label class="block-field block-field--domain-desc">
+                <span class="field-label">Descripción</span>
+                <textarea class="sheet-textarea sheet-textarea--clean" data-bind="domains.lien.description" id="field-domain-lien-desc" rows="6"></textarea>
+              </label>
+            </div>
+
+            <!-- 3. Portillon -->
+            <div class="domain-block" data-domain="portillon">
+              <div class="sub-divider">
+                <svg class="sub-cap" viewBox="0 -6 18 12" width="18" height="12" aria-hidden="true"><use href="#ornament-cap-left" /></svg>
+                <span class="sub-line"></span>
+                <svg class="sub-flank" viewBox="-20 -6 22 12" width="20" height="12" aria-hidden="true"><use href="#ornament-sub-left" /></svg>
+                <h3 class="domain-subtitle">Portillon</h3>
+                <svg class="sub-flank" viewBox="-2 -6 22 12" width="20" height="12" aria-hidden="true"><use href="#ornament-sub-right" /></svg>
+                <span class="sub-line"></span>
+                <svg class="sub-cap" viewBox="0 -6 18 12" width="18" height="12" aria-hidden="true"><use href="#ornament-cap-right" /></svg>
+              </div>
+              <div class="domain-level-row">
+                <span class="field-label">Nivel</span>
+                <span class="dotted-leader" aria-hidden="true"></span>
+                <div class="rating-box" data-rating-bind="domains.portillon.level" data-label="Nivel de Portillon"></div>
+              </div>
+              <label class="block-field block-field--domain-desc">
+                <span class="field-label">Descripción</span>
+                <textarea class="sheet-textarea sheet-textarea--clean" data-bind="domains.portillon.description" id="field-domain-portillon-desc" rows="6"></textarea>
+              </label>
+            </div>
+          </div>
+        </div>
+        <div class="sheet-footer-splatter" aria-hidden="true"></div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- PÁGINA 3 — VENTAJAS, DEFECTOS, TRASFONDOS Y OTROS RASGOS         -->
+      <!-- ================================================================ -->
+      <section class="sheet-page" id="page-3" data-page="3" aria-label="Página 3: Ventajas, Defectos, Trasfondos y Otros Rasgos">
+        <header class="sheet-header sheet-header--compact">
+          <img src="assets/header-splatter.svg" alt="" class="header-splatter-img" aria-hidden="true" />
+          <div class="sheet-header-inner">
+            <div class="sheet-header-spacer"></div>
+            <div class="vtm-wordmark vtm-wordmark--compact">
+              <div class="vtm-rule"></div>
+              <div class="vtm-title">VAMPIRO</div>
+              <div class="vtm-rule"></div>
+              <div class="vtm-subtitle">LA MASCARADA</div>
+              <svg class="header-ankh" viewBox="0 0 24 36" width="8" height="12" aria-hidden="true"><use href="#ankh-symbol" /></svg>
+            </div>
+            <div class="sheet-header-right sheet-header-right--inline">
+              <span class="header-script-coterie header-script-coterie--sm">COTERIE</span>
+              <span class="header-sep-bar" aria-hidden="true"></span>
+              <div class="header-mini-badges" aria-hidden="true">
+                <svg viewBox="0 0 36 38" width="20" height="22" class="mini-fist"><use href="#emblem-fist" /></svg>
+                <span class="mini-badge mini-badge--blue"></span>
+                <span class="mini-badge mini-badge--wod">WD</span>
+                <span class="mini-badge mini-badge--vault">V</span>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <div class="sheet-panel">
+          <span class="corner-page-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 24" width="19" height="23"><use href="#icon-page-single" /></svg>
+          </span>
+
+          <!-- A y B: VENTAJAS Y DEFECTOS -->
+          <div class="sheet-section">
+            <h2 class="section-title">VENTAJAS Y DEFECTOS</h2>
+            <div class="section-divider" aria-hidden="true">
+              <span class="divider-line"></span>
+              <svg class="divider-ornament" viewBox="-96 -12 192 24" width="168" height="22"><use href="#ornament-divider" /></svg>
+              <span class="divider-line"></span>
+            </div>
+
+            <div class="two-col-grid adv-flaws-grid">
+              <!-- Columna Ventajas -->
+              <div class="trait-column" id="advantages-column">
+                <div class="trait-col-head">
+                  <span class="field-label">Ventajas</span>
+                  <span class="field-label">Nivel</span>
+                </div>
+                <div class="trait-rows" id="advantages-rows"></div>
+                <label class="block-field block-field--details">
+                  <span class="field-label">Detalles</span>
+                  <textarea class="sheet-textarea sheet-textarea--ruled sheet-textarea--ruled-4" data-bind="notes.advantages_details" id="field-advantages-details" rows="4"></textarea>
+                </label>
+              </div>
+
+              <!-- Columna Defectos -->
+              <div class="trait-column" id="flaws-column">
+                <div class="trait-col-head">
+                  <span class="field-label">Defectos</span>
+                  <span class="field-label">Nivel</span>
+                </div>
+                <div class="trait-rows" id="flaws-rows"></div>
+                <label class="block-field block-field--details">
+                  <span class="field-label">Detalles</span>
+                  <textarea class="sheet-textarea sheet-textarea--ruled sheet-textarea--ruled-4" data-bind="notes.flaws_details" id="field-flaws-details" rows="4"></textarea>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- C: TRASFONDOS (3×3 = 9) -->
+          <div class="sheet-section">
+            <h2 class="section-title">TRASFONDOS</h2>
+            <div class="section-divider" aria-hidden="true">
+              <span class="divider-line"></span>
+              <svg class="divider-ornament" viewBox="-96 -12 192 24" width="168" height="22"><use href="#ornament-divider" /></svg>
+              <span class="divider-line"></span>
+            </div>
+            <div class="backgrounds-grid" id="backgrounds-grid"></div>
+          </div>
+
+          <!-- D: OTROS RASGOS -->
+          <div class="sheet-section sheet-section--grow">
+            <h2 class="section-title">OTROS RASGOS</h2>
+            <div class="section-divider" aria-hidden="true">
+              <span class="divider-line"></span>
+              <svg class="divider-ornament" viewBox="-96 -12 192 24" width="168" height="22"><use href="#ornament-divider" /></svg>
+              <span class="divider-line"></span>
+            </div>
+            <label class="block-field block-field--grow">
+              <span class="sr-only">Otros rasgos</span>
+              <textarea class="sheet-textarea sheet-textarea--clean sheet-textarea--other-traits" data-bind="coterie.other_traits" id="field-other-traits" placeholder="Anota aquí otros rasgos, ritos compartidos, condiciones o notas adicionales de la Coterie..."></textarea>
+            </label>
+          </div>
+        </div>
+        <div class="sheet-footer-splatter" aria-hidden="true"></div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- PÁGINA 4 — FOTOS DE DOMINIO (3 + 3 + 2 según PDF original)       -->
+      <!-- ================================================================ -->
+      <section class="sheet-page" id="page-4" data-page="4" aria-label="Página 4: Fotos de Dominio">
+        <header class="sheet-header sheet-header--compact">
+          <img src="assets/header-splatter.svg" alt="" class="header-splatter-img" aria-hidden="true" />
+          <div class="sheet-header-inner">
+            <div class="sheet-header-spacer"></div>
+            <div class="vtm-wordmark vtm-wordmark--compact">
+              <div class="vtm-rule"></div>
+              <div class="vtm-title">VAMPIRO</div>
+              <div class="vtm-rule"></div>
+              <div class="vtm-subtitle">LA MASCARADA</div>
+              <svg class="header-ankh" viewBox="0 0 24 36" width="8" height="12" aria-hidden="true"><use href="#ankh-symbol" /></svg>
+            </div>
+            <div class="sheet-header-right sheet-header-right--inline">
+              <span class="header-script-coterie header-script-coterie--sm">COTERIE</span>
+              <span class="header-sep-bar" aria-hidden="true"></span>
+              <div class="header-mini-badges" aria-hidden="true">
+                <svg viewBox="0 0 36 38" width="20" height="22" class="mini-fist"><use href="#emblem-fist" /></svg>
+                <span class="mini-badge mini-badge--blue"></span>
+                <span class="mini-badge mini-badge--wod">WD</span>
+                <span class="mini-badge mini-badge--vault">V</span>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <div class="sheet-panel">
+          <span class="corner-page-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 24" width="19" height="23"><use href="#icon-page-single" /></svg>
+          </span>
+
+          <div class="sheet-section sheet-section--photos">
+            <h2 class="section-title">FOTOS DE DOMINIO</h2>
+            <div class="section-divider" aria-hidden="true">
+              <span class="divider-line"></span>
+              <svg class="divider-ornament" viewBox="-96 -12 192 24" width="168" height="22"><use href="#ornament-divider" /></svg>
+              <span class="divider-line"></span>
+            </div>
+
+            <!-- Generado fielmente por JS: Fila 1 (3 fotos), Fila 2 (3 fotos), Fila 3 (2 fotos anchas) -->
+            <div class="domain-photos-layout" id="domain-photos-grid"></div>
+          </div>
+        </div>
+        <div class="sheet-footer-splatter" aria-hidden="true"></div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- PÁGINA 5 — VÁSTAGOS (5 integrantes con retrato y opiniones)      -->
+      <!-- ================================================================ -->
+      <section class="sheet-page" id="page-5" data-page="5" aria-label="Página 5: Vástagos">
+        <header class="sheet-header sheet-header--compact">
+          <img src="assets/header-splatter.svg" alt="" class="header-splatter-img" aria-hidden="true" />
+          <div class="sheet-header-inner">
+            <div class="sheet-header-spacer"></div>
+            <div class="vtm-wordmark vtm-wordmark--compact">
+              <div class="vtm-rule"></div>
+              <div class="vtm-title">VAMPIRO</div>
+              <div class="vtm-rule"></div>
+              <div class="vtm-subtitle">LA MASCARADA</div>
+              <svg class="header-ankh" viewBox="0 0 24 36" width="8" height="12" aria-hidden="true"><use href="#ankh-symbol" /></svg>
+            </div>
+            <div class="sheet-header-right sheet-header-right--inline">
+              <span class="header-script-coterie header-script-coterie--sm">COTERIE</span>
+              <span class="header-sep-bar" aria-hidden="true"></span>
+              <div class="header-mini-badges" aria-hidden="true">
+                <svg viewBox="0 0 36 38" width="20" height="22" class="mini-fist"><use href="#emblem-fist" /></svg>
+                <span class="mini-badge mini-badge--blue"></span>
+                <span class="mini-badge mini-badge--wod">WD</span>
+                <span class="mini-badge mini-badge--vault">V</span>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <div class="sheet-panel">
+          <span class="corner-page-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 24" width="19" height="23"><use href="#icon-page-single" /></svg>
+          </span>
+
+          <div class="sheet-section sheet-section--kindred">
+            <h2 class="section-title">VÁSTAGOS</h2>
+            <div class="section-divider" aria-hidden="true">
+              <span class="divider-line"></span>
+              <svg class="divider-ornament" viewBox="-96 -12 192 24" width="168" height="22"><use href="#ornament-divider" /></svg>
+              <span class="divider-line"></span>
+            </div>
+
+            <!-- Generado por JS: 5 bloques de Vástagos con retrato, datos y matriz de opiniones -->
+            <div class="kindred-list" id="kindred-list"></div>
+          </div>
+        </div>
+        <div class="sheet-footer-splatter" aria-hidden="true"></div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- PÁGINA 6 — NOTAS                                                 -->
+      <!-- ================================================================ -->
+      <section class="sheet-page" id="page-6" data-page="6" aria-label="Página 6: Notas">
+        <header class="sheet-header sheet-header--compact">
+          <img src="assets/header-splatter.svg" alt="" class="header-splatter-img" aria-hidden="true" />
+          <div class="sheet-header-inner">
+            <div class="sheet-header-spacer"></div>
+            <div class="vtm-wordmark vtm-wordmark--compact">
+              <div class="vtm-rule"></div>
+              <div class="vtm-title">VAMPIRO</div>
+              <div class="vtm-rule"></div>
+              <div class="vtm-subtitle">LA MASCARADA</div>
+              <svg class="header-ankh" viewBox="0 0 24 36" width="8" height="12" aria-hidden="true"><use href="#ankh-symbol" /></svg>
+            </div>
+            <div class="sheet-header-right sheet-header-right--inline">
+              <span class="header-script-coterie header-script-coterie--sm">COTERIE</span>
+              <span class="header-sep-bar" aria-hidden="true"></span>
+              <div class="header-mini-badges" aria-hidden="true">
+                <svg viewBox="0 0 36 38" width="20" height="22" class="mini-fist"><use href="#emblem-fist" /></svg>
+                <span class="mini-badge mini-badge--blue"></span>
+                <span class="mini-badge mini-badge--wod">WD</span>
+                <span class="mini-badge mini-badge--vault">V</span>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <div class="sheet-panel">
+          <span class="corner-page-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 24" width="19" height="23"><use href="#icon-page-single" /></svg>
+          </span>
+
+          <div class="sheet-section sheet-section--notes">
+            <h2 class="section-title">NOTAS</h2>
+            <div class="section-divider" aria-hidden="true">
+              <span class="divider-line"></span>
+              <svg class="divider-ornament" viewBox="-96 -12 192 24" width="168" height="22"><use href="#ornament-divider" /></svg>
+              <span class="divider-line"></span>
+            </div>
+
+            <label class="block-field block-field--notes">
+              <span class="sr-only">Notas generales de la Coterie</span>
+              <textarea class="sheet-textarea sheet-textarea--notes" data-bind="notes.content" id="field-notes-content" placeholder=""></textarea>
+            </label>
+          </div>
+        </div>
+        <div class="sheet-footer-splatter" aria-hidden="true"></div>
+      </section>
+
+    </div>
+
+    <!-- Controles inferiores Anterior / Siguiente -->
+    <nav class="page-pager no-print" aria-label="Navegación entre páginas">
+      <button type="button" class="pager-btn" id="btn-prev-page">
+        <span aria-hidden="true">←</span> Página anterior
+      </button>
+      <div class="pager-status">
+        <span class="pager-indicator" id="pager-indicator">Página 1 de 6</span>
+        <span class="pager-name" id="pager-name">Portada</span>
+      </div>
+      <button type="button" class="pager-btn" id="btn-next-page">
+        Página siguiente <span aria-hidden="true">→</span>
+      </button>
+    </nav>
+  </main>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL: GESTOR DE COTERIES                                            -->
+  <!-- ==================================================================== -->
+  <div class="modal-overlay no-print" id="modal-coteries" hidden role="dialog" aria-modal="true" aria-labelledby="modal-coteries-title">
+    <div class="modal-card modal-card--wide">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-coteries-title">Fichas de Coterie</h2>
+        <button type="button" class="modal-close" data-close-modal="modal-coteries" aria-label="Cerrar">×</button>
+      </div>
+      <div class="section-divider modal-divider" aria-hidden="true">
+        <span class="divider-line"></span>
+        <svg class="divider-ornament" viewBox="-96 -12 192 24" width="136" height="18"><use href="#ornament-divider" /></svg>
+        <span class="divider-line"></span>
+      </div>
+      <div class="modal-toolbar">
+        <p class="modal-subtitle" id="coteries-storage-note">Almacenamiento activo: Local (IndexedDB)</p>
+        <button type="button" class="gothic-btn gothic-btn--primary" id="btn-create-coterie">+ Nueva Coterie</button>
+      </div>
+      <div class="coteries-list" id="coteries-list"></div>
+    </div>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL: CUENTA Y AUTENTICACIÓN                                        -->
+  <!-- ==================================================================== -->
+  <div class="modal-overlay no-print" id="modal-auth" hidden role="dialog" aria-modal="true" aria-labelledby="modal-auth-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-auth-title">Cuenta</h2>
+        <button type="button" class="modal-close" data-close-modal="modal-auth" aria-label="Cerrar">×</button>
+      </div>
+      <div class="section-divider modal-divider" aria-hidden="true">
+        <span class="divider-line"></span>
+        <svg class="divider-ornament" viewBox="-96 -12 192 24" width="136" height="18"><use href="#ornament-divider" /></svg>
+        <span class="divider-line"></span>
+      </div>
+
+      <!-- Vista cuando el usuario ya inició sesión -->
+      <div id="auth-signed-in-panel" hidden>
+        <div class="auth-profile-box">
+          <div class="auth-avatar" id="auth-avatar-initial">V</div>
+          <div>
+            <p class="auth-user-name" id="auth-user-name">Vástago</p>
+            <p class="auth-user-email" id="auth-user-email"></p>
+            <p class="auth-realtime-badge" id="auth-realtime-status">Sincronización Realtime activa</p>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="gothic-btn gothic-btn--danger" id="btn-sign-out">Cerrar sesión</button>
+        </div>
+      </div>
+
+      <!-- Pestañas de autenticación -->
+      <div id="auth-tabs-wrap">
+        <div class="auth-tabs" role="tablist">
+          <button type="button" class="auth-tab is-active" data-auth-tab="login" role="tab">Iniciar sesión</button>
+          <button type="button" class="auth-tab" data-auth-tab="register" role="tab">Registrarse</button>
+          <button type="button" class="auth-tab" data-auth-tab="recover" role="tab">Recuperar</button>
+        </div>
+
+        <form class="auth-form" id="form-login" data-auth-panel="login">
+          <label class="form-field">
+            <span>Correo electrónico</span>
+            <input type="email" name="email" required autocomplete="email" placeholder="nombre@ejemplo.com" />
+          </label>
+          <label class="form-field">
+            <span>Contraseña</span>
+            <input type="password" name="password" required autocomplete="current-password" placeholder="••••••••" />
+          </label>
+          <button type="submit" class="gothic-btn gothic-btn--primary gothic-btn--full">Entrar</button>
+        </form>
+
+        <form class="auth-form" id="form-register" data-auth-panel="register" hidden>
+          <label class="form-field">
+            <span>Nombre visible</span>
+            <input type="text" name="display_name" required placeholder="Ej. Elena Vance" />
+          </label>
+          <label class="form-field">
+            <span>Correo electrónico</span>
+            <input type="email" name="email" required autocomplete="email" placeholder="nombre@ejemplo.com" />
+          </label>
+          <label class="form-field">
+            <span>Contraseña (mín. 6 caracteres)</span>
+            <input type="password" name="password" required minlength="6" autocomplete="new-password" placeholder="••••••••" />
+          </label>
+          <button type="submit" class="gothic-btn gothic-btn--primary gothic-btn--full">Crear cuenta</button>
+        </form>
+
+        <form class="auth-form" id="form-recover" data-auth-panel="recover" hidden>
+          <p class="form-hint">Te enviaremos un enlace de Supabase para restablecer tu contraseña.</p>
+          <label class="form-field">
+            <span>Correo electrónico</span>
+            <input type="email" name="email" required autocomplete="email" placeholder="nombre@ejemplo.com" />
+          </label>
+          <button type="submit" class="gothic-btn gothic-btn--primary gothic-btn--full">Enviar enlace de recuperación</button>
+        </form>
+
+        <p class="auth-feedback" id="auth-feedback" role="status"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL: CONFIRMACIÓN                                                  -->
+  <!-- ==================================================================== -->
+  <div class="modal-overlay no-print" id="modal-confirm" hidden role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-card modal-card--sm">
+      <h2 class="modal-title" id="confirm-title">Confirmar acción</h2>
+      <p class="confirm-message" id="confirm-message">¿Deseas continuar?</p>
+      <div class="modal-actions">
+        <button type="button" class="gothic-btn" id="btn-confirm-cancel">Cancelar</button>
+        <button type="button" class="gothic-btn gothic-btn--danger" id="btn-confirm-ok">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- LIGHTBOX DE IMÁGENES                                                 -->
+  <!-- ==================================================================== -->
+  <div class="lightbox-overlay no-print" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Vista ampliada de imagen">
+    <button type="button" class="lightbox-close" id="lightbox-close" aria-label="Cerrar vista ampliada">×</button>
+    <figure class="lightbox-figure">
+      <img id="lightbox-img" src="" alt="" />
+      <figcaption id="lightbox-caption"></figcaption>
+    </figure>
+  </div>
+
+  <!-- Contenedor de notificaciones toast -->
+  <div class="toast-container no-print" id="toast-container" aria-live="polite"></div>
+
+  <!-- Input de subida de imágenes reutilizable -->
+  <input type="file" id="shared-image-input" accept="image/jpeg,image/png,image/webp,image/gif" hidden />
+
+  <!-- Supabase JS v2 (CDN oficial) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
+
+  <!-- Variables públicas de entorno (generadas desde .env) y lógica modular -->
+  <script src="js/env.js?v=2" defer></script>
+  <script src="js/config.js?v=2" defer></script>
+  <script src="js/sheet-schema.js?v=2" defer></script>
+  <script src="js/local-store.js?v=2" defer></script>
+  <script src="js/supabase-client.js?v=2" defer></script>
+  <script src="js/ui-components.js?v=2" defer></script>
+  <script src="js/app.js?v=2" defer></script>
+</body>
+</html>
