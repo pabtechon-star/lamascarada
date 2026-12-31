@@ -12,6 +12,15 @@
     6: 'Notas',
   };
 
+  const MAX_MEMBERS = 6;
+
+  const INVITE_STATUS_LABELS = {
+    active: 'Activa',
+    used: 'Utilizada',
+    revoked: 'Revocada',
+    expired: 'Expirada',
+  };
+
   const state = {
     currentPage: 1,
     mode: 'local', // 'local' | 'supabase'
@@ -20,12 +29,19 @@
     supabaseError: null,
     authSubscription: null,
     coteriesMeta: [],
+    membersByCoterie: {},
     activeSheet: null,
     saveTimer: null,
     isSaving: false,
+    hasUnsavedLocalChanges: false,
+    hasRemoteConflict: false,
     lastLocalSaveAt: 0,
     remoteRefreshTimer: null,
     pendingImageTarget: null, // { kind: 'domain' | 'kindred', slotIndex }
+    pendingInviteToken: null,
+    inviteModalCoterieId: null,
+    inviteModalCoterieName: '',
+    lastGeneratedInviteUrl: '',
   };
 
   /* --------------------------------------------------------------------------
@@ -392,10 +408,20 @@
       updateOpinionPlaceholders();
     }
 
+    state.hasUnsavedLocalChanges = true;
     scheduleSave();
   }
 
+  function showConflictBanner(show) {
+    const banner = document.getElementById('conflict-banner');
+    if (banner) banner.hidden = !show;
+  }
+
   function scheduleSave(immediate = false) {
+    if (state.hasRemoteConflict) {
+      setSaveState('error', 'Conflicto pendiente');
+      return;
+    }
     setSaveState('saving', 'Guardando…');
     if (state.saveTimer) {
       window.clearTimeout(state.saveTimer);
@@ -409,7 +435,7 @@
   }
 
   async function flushSave() {
-    if (!state.activeSheet || state.isSaving) return;
+    if (!state.activeSheet || state.isSaving || state.hasRemoteConflict) return;
     state.isSaving = true;
     state.lastLocalSaveAt = Date.now();
 
@@ -417,10 +443,12 @@
       if (state.mode === 'supabase' && state.user) {
         const saved = await window.SupabaseService.saveCoterieFull(state.activeSheet, state.user.id);
         state.activeSheet.updated_at = saved.updated_at;
+        state.hasUnsavedLocalChanges = false;
         setSaveState('saved', 'Guardado en la nube');
       } else {
         const saved = await window.LocalStore.saveCoterie(state.activeSheet);
         state.activeSheet.updated_at = saved.updated_at;
+        state.hasUnsavedLocalChanges = false;
         setSaveState('saved', 'Guardado (local)');
       }
 
@@ -602,6 +630,9 @@
       throw new Error('No se encontró la ficha solicitada.');
     }
     state.activeSheet = loaded;
+    state.hasUnsavedLocalChanges = false;
+    state.hasRemoteConflict = false;
+    showConflictBanner(false);
     localStorage.setItem(window.APP_CONFIG.ACTIVE_COTERIE_PREF_KEY, loaded.id);
     renderActiveSheet();
 
@@ -614,23 +645,78 @@
     }
   }
 
-  function handleRealtimeEvent() {
+  function handleRealtimeEvent(table) {
+    // Cambios de membresías o invitaciones: refrescar listas en vivo
+    if (table === 'coterie_members' || table === 'coterie_invitations') {
+      const coteriesModal = document.getElementById('modal-coteries');
+      const invitesModal = document.getElementById('modal-invitations');
+      if (coteriesModal && !coteriesModal.hidden) {
+        refreshAndRenderCoteriesModal();
+      }
+      if (invitesModal && !invitesModal.hidden && state.inviteModalCoterieId) {
+        refreshInvitationsModal(state.inviteModalCoterieId, state.inviteModalCoterieName);
+      }
+      return;
+    }
+
     // Evitar sobrescribir mientras el usuario acaba de guardar localmente
     if (state.isSaving || Date.now() - state.lastLocalSaveAt < 1800) return;
+
+    // Control de concurrencia: si hay cambios locales sin guardar, advertir antes de sobrescribir
+    if (state.hasUnsavedLocalChanges) {
+      state.hasRemoteConflict = true;
+      if (state.saveTimer) {
+        window.clearTimeout(state.saveTimer);
+        state.saveTimer = null;
+      }
+      setSaveState('error', 'Conflicto de edición');
+      showConflictBanner(true);
+      return;
+    }
+
     if (state.remoteRefreshTimer) window.clearTimeout(state.remoteRefreshTimer);
     state.remoteRefreshTimer = window.setTimeout(async () => {
-      if (!state.activeSheet || state.mode !== 'supabase') return;
+      if (!state.activeSheet || state.mode !== 'supabase' || state.hasUnsavedLocalChanges) return;
       try {
         const refreshed = await window.SupabaseService.getCoterieFull(state.activeSheet.id);
         if (refreshed) {
           state.activeSheet = refreshed;
+          state.hasUnsavedLocalChanges = false;
+          state.hasRemoteConflict = false;
+          showConflictBanner(false);
           renderActiveSheet();
           setSaveState('saved', 'Sincronizado');
+          window.UIComponents.showToast('Actualizado por otro integrante.', 'info', 2200);
         }
       } catch (err) {
         console.warn('Error en sincronización Realtime:', err);
       }
     }, 550);
+  }
+
+  async function resolveConflictLoadRemote() {
+    if (!state.activeSheet || state.mode !== 'supabase') return;
+    try {
+      const refreshed = await window.SupabaseService.getCoterieFull(state.activeSheet.id);
+      if (refreshed) {
+        state.activeSheet = refreshed;
+      }
+      state.hasUnsavedLocalChanges = false;
+      state.hasRemoteConflict = false;
+      showConflictBanner(false);
+      renderActiveSheet();
+      setSaveState('saved', 'Sincronizado');
+      window.UIComponents.showToast('Se cargaron los cambios remotos.', 'ok');
+    } catch (err) {
+      window.UIComponents.showToast(`Error cargando cambios remotos: ${err?.message || err}`, 'error');
+    }
+  }
+
+  async function resolveConflictKeepMine() {
+    state.hasRemoteConflict = false;
+    showConflictBanner(false);
+    await flushSave();
+    window.UIComponents.showToast('Se conservaron y guardaron tus cambios.', 'ok');
   }
 
   async function createNewCoterie() {
@@ -711,10 +797,14 @@
   async function deleteCoterieById(coterieId) {
     const meta = state.coteriesMeta.find((c) => c.id === coterieId);
     const label = meta?.coterie?.name?.trim() || 'Coterie sin nombre';
+    const membersCount = (state.membersByCoterie[coterieId] || []).length;
+    const sharedWarn = membersCount > 1
+      ? ` Esta acción afectará a los ${membersCount} integrantes y no se puede deshacer.`
+      : ' Esta acción no se puede deshacer.';
     const ok = await window.UIComponents.showConfirm(
       'Eliminar ficha de Coterie',
-      `¿Seguro que deseas eliminar permanentemente "${label}"? Esta acción no se puede deshacer.`,
-      'Eliminar'
+      `¿Seguro que deseas eliminar permanentemente "${label}"?${sharedWarn}`,
+      'Eliminar para todos'
     );
     if (!ok) return;
 
@@ -725,6 +815,7 @@
         await window.LocalStore.deleteCoterie(coterieId);
       }
 
+      delete state.membersByCoterie[coterieId];
       state.coteriesMeta = state.coteriesMeta.filter((c) => c.id !== coterieId);
 
       if (state.activeSheet?.id === coterieId) {
@@ -738,11 +829,85 @@
         }
       }
 
-      renderCoteriesModalList();
+      await refreshAndRenderCoteriesModal();
       window.UIComponents.showToast('Ficha eliminada.', 'ok');
     } catch (err) {
-      window.UIComponents.showToast(`Error al eliminar: ${err.message || err}`, 'error');
+      window.UIComponents.showToast(`Error al eliminar: ${err?.message || err}`, 'error');
     }
+  }
+
+  async function leaveCoterieById(coterieId) {
+    const meta = state.coteriesMeta.find((c) => c.id === coterieId);
+    const label = meta?.coterie?.name?.trim() || 'Coterie sin nombre';
+    const ok = await window.UIComponents.showConfirm(
+      'Salir de la Coterie',
+      `¿Deseas abandonar "${label}"? Todos los datos y fotografías se conservarán para los demás integrantes. Podrás volver a entrar mediante una nueva invitación.`,
+      'Salir de la Coterie'
+    );
+    if (!ok) return;
+
+    try {
+      await window.SupabaseService.leaveCoterie(coterieId);
+      delete state.membersByCoterie[coterieId];
+      state.coteriesMeta = state.coteriesMeta.filter((c) => c.id !== coterieId);
+
+      if (state.activeSheet?.id === coterieId) {
+        if (state.coteriesMeta.length > 0) {
+          await openCoterie(state.coteriesMeta[0].id, false);
+        } else {
+          const fresh = window.SheetSchema.createEmptyCoterie();
+          state.activeSheet = fresh;
+          await flushSave();
+          renderActiveSheet();
+        }
+      }
+
+      await refreshAndRenderCoteriesModal();
+      window.UIComponents.showToast(`Abandonaste la Coterie "${label}".`, 'ok');
+    } catch (err) {
+      window.UIComponents.showToast(`Error al salir de la Coterie: ${err?.message || err}`, 'error');
+    }
+  }
+
+  async function removeMemberById(coterieId, member) {
+    const ok = await window.UIComponents.showConfirm(
+      'Quitar integrante',
+      `¿Deseas quitar a "${member.display_name || member.email}" de esta Coterie? Los datos de la ficha se conservarán.`,
+      'Quitar integrante'
+    );
+    if (!ok) return;
+    try {
+      await window.SupabaseService.removeCoterieMember(coterieId, member.user_id);
+      if (member.user_id === state.user?.id) {
+        state.coteriesMeta = state.coteriesMeta.filter((c) => c.id !== coterieId);
+      }
+      await refreshAndRenderCoteriesModal();
+      window.UIComponents.showToast('Integrante actualizado.', 'ok');
+    } catch (err) {
+      window.UIComponents.showToast(`Error al quitar integrante: ${err?.message || err}`, 'error');
+    }
+  }
+
+  async function refreshAndRenderCoteriesModal() {
+    if (state.mode === 'supabase' && state.user) {
+      try {
+        state.coteriesMeta = await window.SupabaseService.listCoteries();
+        const entries = await Promise.all(
+          state.coteriesMeta.map(async (meta) => {
+            try {
+              const members = await window.SupabaseService.listCoterieMembers(meta.id);
+              return [meta.id, members];
+            } catch (_) {
+              return [meta.id, []];
+            }
+          })
+        );
+        state.membersByCoterie = Object.fromEntries(entries);
+      } catch (err) {
+        console.warn('Error cargando integrantes:', err);
+      }
+    }
+    renderCoteriesModalList();
   }
 
   function renderCoteriesModalList() {
@@ -754,17 +919,23 @@
       return;
     }
 
+    const isCloud = state.mode === 'supabase' && Boolean(state.user);
+
     state.coteriesMeta.forEach((meta) => {
       const item = document.createElement('div');
       const isCurrent = state.activeSheet?.id === meta.id;
-      item.className = `coterie-list-item ${isCurrent ? 'is-current' : ''}`;
+      const coterieName = meta.coterie?.name?.trim() || 'Coterie sin nombre';
+      item.className = `coterie-list-item coterie-list-item--collab ${isCurrent ? 'is-current' : ''}`;
+
+      const topRow = document.createElement('div');
+      topRow.className = 'coterie-item-top';
 
       const info = document.createElement('div');
       info.className = 'coterie-item-info';
 
       const name = document.createElement('p');
       name.className = 'coterie-item-name';
-      name.textContent = meta.coterie?.name?.trim() || 'Coterie sin nombre';
+      name.textContent = `COTERIE: ${coterieName.toUpperCase()}`;
       if (isCurrent) name.textContent += ' (Activa)';
 
       const details = document.createElement('p');
@@ -794,17 +965,414 @@
       btnDup.className = 'gothic-btn';
       btnDup.textContent = 'Duplicar';
       btnDup.addEventListener('click', () => duplicateCoterie(meta.id));
+      actions.appendChild(btnDup);
+
+      if (isCloud) {
+        const btnLeave = document.createElement('button');
+        btnLeave.type = 'button';
+        btnLeave.className = 'gothic-btn';
+        btnLeave.textContent = 'Salir';
+        btnLeave.title = 'Abandonar esta Coterie sin eliminar sus datos';
+        btnLeave.addEventListener('click', () => leaveCoterieById(meta.id));
+        actions.appendChild(btnLeave);
+      }
 
       const btnDel = document.createElement('button');
       btnDel.type = 'button';
       btnDel.className = 'gothic-btn gothic-btn--danger';
       btnDel.textContent = 'Eliminar';
       btnDel.addEventListener('click', () => deleteCoterieById(meta.id));
+      actions.appendChild(btnDel);
 
-      actions.append(btnDup, btnDel);
-      item.append(info, actions);
+      topRow.append(info, actions);
+      item.appendChild(topRow);
+
+      // Apartado INTEGRANTES (visible en modo Supabase colaborativo)
+      if (isCloud) {
+        const members = state.membersByCoterie[meta.id] || [];
+        const isFull = members.length >= MAX_MEMBERS;
+
+        const membersBox = document.createElement('div');
+        membersBox.className = 'coterie-members-box';
+
+        const head = document.createElement('div');
+        head.className = 'coterie-members-head';
+
+        const title = document.createElement('p');
+        title.className = 'coterie-members-title';
+        title.textContent = `INTEGRANTES (${members.length}/${MAX_MEMBERS})`;
+
+        const btnInvite = document.createElement('button');
+        btnInvite.type = 'button';
+        btnInvite.className = 'gothic-btn gothic-btn--primary';
+        btnInvite.textContent = '+ Invitar integrantes';
+        btnInvite.disabled = isFull;
+        btnInvite.style.padding = '4px 10px';
+        btnInvite.style.fontSize = '0.66rem';
+        btnInvite.addEventListener('click', () => openInvitationsModal(meta.id, coterieName));
+
+        head.append(title, btnInvite);
+        membersBox.appendChild(head);
+
+        const listEl = document.createElement('div');
+        listEl.className = 'coterie-members-list';
+
+        members.forEach((member) => {
+          const row = document.createElement('div');
+          row.className = 'member-row';
+
+          const avatar = document.createElement('div');
+          avatar.className = 'member-avatar';
+          avatar.textContent = (member.display_name || member.email || 'V').charAt(0).toUpperCase();
+
+          const mInfo = document.createElement('div');
+          mInfo.className = 'member-info';
+
+          const nameLine = document.createElement('p');
+          nameLine.className = 'member-name-line';
+          nameLine.textContent = member.display_name || 'Vástago';
+
+          const roleBadge = document.createElement('span');
+          roleBadge.className = `role-badge ${member.is_creator ? 'role-badge--creator' : 'role-badge--member'}`;
+          roleBadge.textContent = member.is_creator ? 'Creador' : 'Integrante';
+
+          const statusPill = document.createElement('span');
+          statusPill.className = 'status-pill status-pill--active';
+          statusPill.textContent = 'Activo';
+
+          nameLine.append(roleBadge, statusPill);
+
+          const mMeta = document.createElement('p');
+          mMeta.className = 'member-meta';
+          mMeta.textContent = `${member.email || 'Sin correo'} · Incorporado: ${formatDate(member.joined_at)}`;
+
+          mInfo.append(nameLine, mMeta);
+          row.append(avatar, mInfo);
+
+          if (member.user_id !== state.user?.id) {
+            const btnRemove = document.createElement('button');
+            btnRemove.type = 'button';
+            btnRemove.className = 'gothic-btn gothic-btn--danger';
+            btnRemove.textContent = 'Quitar';
+            btnRemove.style.padding = '3px 8px';
+            btnRemove.style.fontSize = '0.62rem';
+            btnRemove.addEventListener('click', () => removeMemberById(meta.id, member));
+            row.appendChild(btnRemove);
+          }
+
+          listEl.appendChild(row);
+        });
+
+        membersBox.appendChild(listEl);
+
+        if (isFull) {
+          const warn = document.createElement('p');
+          warn.className = 'capacity-warning';
+          warn.textContent = 'Esta Coterie ha alcanzado su capacidad máxima de 6 integrantes';
+          membersBox.appendChild(warn);
+        }
+
+        item.appendChild(membersBox);
+      }
+
       container.appendChild(item);
     });
+  }
+
+  /* --------------------------------------------------------------------------
+     Sistema de invitaciones mediante enlaces seguros
+     -------------------------------------------------------------------------- */
+  function buildInvitationUrl(rawToken) {
+    return `${window.location.origin}/invitacion/${encodeURIComponent(rawToken)}`;
+  }
+
+  function extractInviteTokenFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const qToken = params.get('invitacion');
+    if (qToken && qToken.trim()) return qToken.trim();
+
+    const m = window.location.pathname.match(/\/invitacion\/([a-zA-Z0-9_-]+)/);
+    return m ? m[1] : null;
+  }
+
+  function clearInviteTokenFromUrl() {
+    const cleanUrl = window.location.origin + '/' + (window.location.hash || '');
+    history.replaceState(null, '', cleanUrl);
+  }
+
+  async function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const tmp = document.createElement('textarea');
+    tmp.value = text;
+    tmp.style.position = 'fixed';
+    tmp.style.opacity = '0';
+    document.body.appendChild(tmp);
+    tmp.select();
+    document.execCommand('copy');
+    tmp.remove();
+  }
+
+  async function openInvitationsModal(coterieId, coterieName) {
+    state.inviteModalCoterieId = coterieId;
+    state.inviteModalCoterieName = coterieName || 'Coterie sin nombre';
+    state.lastGeneratedInviteUrl = '';
+    document.getElementById('invite-generated-box').hidden = true;
+    document.getElementById('invite-generated-url').value = '';
+    openModal('modal-invitations');
+    await refreshInvitationsModal(coterieId, state.inviteModalCoterieName);
+  }
+
+  async function refreshInvitationsModal(coterieId, coterieName) {
+    document.getElementById('invite-coterie-name').textContent = coterieName || 'Coterie sin nombre';
+    const listEl = document.getElementById('invitations-list');
+    listEl.innerHTML = '<p class="modal-subtitle">Cargando invitaciones…</p>';
+
+    try {
+      const [members, invitations] = await Promise.all([
+        window.SupabaseService.listCoterieMembers(coterieId),
+        window.SupabaseService.listCoterieInvitations(coterieId),
+      ]);
+      state.membersByCoterie[coterieId] = members;
+
+      const count = members.length;
+      const slotsLeft = Math.max(0, MAX_MEMBERS - count);
+      const isFull = count >= MAX_MEMBERS;
+
+      document.getElementById('invite-member-count').textContent = `${count}/${MAX_MEMBERS}`;
+      document.getElementById('invite-slots-left').textContent = String(slotsLeft);
+      document.getElementById('invite-capacity-warning').hidden = !isFull;
+      document.getElementById('btn-generate-invite').disabled = isFull;
+      document.getElementById('btn-regenerate-invite').disabled = isFull;
+
+      listEl.innerHTML = '';
+      if (!invitations.length) {
+        listEl.innerHTML = '<p class="modal-subtitle">Aún no se han generado enlaces de invitación para esta Coterie.</p>';
+        return;
+      }
+
+      invitations.forEach((inv) => {
+        const row = document.createElement('div');
+        row.className = 'invitation-item';
+
+        const info = document.createElement('div');
+        info.className = 'invitation-item-info';
+
+        const badge = document.createElement('span');
+        badge.className = `status-pill status-pill--${inv.status}`;
+        badge.textContent = INVITE_STATUS_LABELS[inv.status] || inv.status;
+
+        const meta = document.createElement('p');
+        meta.className = 'invitation-item-meta';
+        meta.textContent = `Creada por ${inv.created_by_name || 'Integrante'} el ${formatDate(inv.created_at)} · Expira: ${formatDate(inv.expires_at)}`;
+
+        info.append(badge, meta);
+        row.appendChild(info);
+
+        if (inv.status === 'active') {
+          const btnRevoke = document.createElement('button');
+          btnRevoke.type = 'button';
+          btnRevoke.className = 'gothic-btn gothic-btn--danger';
+          btnRevoke.textContent = 'Revocar enlace';
+          btnRevoke.style.padding = '4px 10px';
+          btnRevoke.style.fontSize = '0.66rem';
+          btnRevoke.addEventListener('click', async () => {
+            const ok = await window.UIComponents.showConfirm(
+              'Revocar invitación',
+              '¿Deseas revocar este enlace? Nadie podrá unirse con él.',
+              'Revocar'
+            );
+            if (!ok) return;
+            try {
+              await window.SupabaseService.revokeCoterieInvitation(inv.id);
+              window.UIComponents.showToast('Invitación revocada.', 'ok');
+              await refreshInvitationsModal(coterieId, coterieName);
+            } catch (err) {
+              window.UIComponents.showToast(`Error revocando invitación: ${err?.message || err}`, 'error');
+            }
+          });
+          row.appendChild(btnRevoke);
+        }
+
+        listEl.appendChild(row);
+      });
+    } catch (err) {
+      listEl.innerHTML = '';
+      window.UIComponents.showToast(`Error cargando invitaciones: ${err?.message || err}`, 'error');
+    }
+  }
+
+  async function handleGenerateInvitation() {
+    if (!state.inviteModalCoterieId) return;
+    try {
+      const res = await window.SupabaseService.createCoterieInvitation(state.inviteModalCoterieId, 7);
+      const url = buildInvitationUrl(res.token);
+      state.lastGeneratedInviteUrl = url;
+      document.getElementById('invite-generated-url').value = url;
+      document.getElementById('invite-generated-box').hidden = false;
+      window.UIComponents.showToast('Enlace de invitación generado (válido por 7 días).', 'ok');
+      await refreshInvitationsModal(state.inviteModalCoterieId, state.inviteModalCoterieName);
+    } catch (err) {
+      window.UIComponents.showToast(err?.message || 'No se pudo generar la invitación.', 'error', 4500);
+    }
+  }
+
+  async function handleIncomingInvitation(rawToken) {
+    if (!rawToken) return;
+    state.pendingInviteToken = rawToken;
+    const body = document.getElementById('invite-preview-body');
+    const actions = document.getElementById('invite-accept-actions');
+    body.innerHTML = '<p class="modal-subtitle">Validando enlace de invitación…</p>';
+    actions.innerHTML = '';
+    openModal('modal-invite-accept');
+
+    if (!window.SupabaseService.isConfigured()) {
+      body.innerHTML = `<p class="capacity-warning">${getSupabaseUnavailableMessage()}</p>`;
+      return;
+    }
+
+    try {
+      const info = await window.SupabaseService.previewCoterieInvitation(rawToken);
+      body.innerHTML = '';
+      actions.innerHTML = '';
+
+      const card = document.createElement('div');
+      card.className = 'invite-preview-card';
+
+      if (info.coterie_name) {
+        const title = document.createElement('p');
+        title.className = 'invite-preview-title';
+        title.textContent = `Coterie: ${info.coterie_name}`;
+        card.appendChild(title);
+      }
+
+      if (info.inviter_name) {
+        const inviter = document.createElement('p');
+        inviter.className = 'invite-preview-detail';
+        inviter.textContent = `Invitado por: ${info.inviter_name}`;
+        card.appendChild(inviter);
+      }
+
+      if (typeof info.member_count === 'number') {
+        const count = document.createElement('p');
+        count.className = 'invite-preview-detail';
+        count.textContent = `Integrantes actuales: ${info.member_count}/${info.max_members || MAX_MEMBERS}`;
+        card.appendChild(count);
+      }
+
+      if (info.expires_at) {
+        const exp = document.createElement('p');
+        exp.className = 'invite-preview-detail';
+        exp.textContent = `Expira: ${formatDate(info.expires_at)}`;
+        card.appendChild(exp);
+      }
+
+      body.appendChild(card);
+
+      if (!info.valid) {
+        const msg = document.createElement('p');
+        msg.className = 'capacity-warning';
+        msg.textContent = info.reason || 'El enlace de invitación no es válido.';
+        body.appendChild(msg);
+
+        if (info.already_member && info.coterie_id) {
+          const btnOpen = document.createElement('button');
+          btnOpen.type = 'button';
+          btnOpen.className = 'gothic-btn gothic-btn--primary';
+          btnOpen.textContent = 'Abrir Coterie';
+          btnOpen.addEventListener('click', async () => {
+            state.pendingInviteToken = null;
+            clearInviteTokenFromUrl();
+            closeModal('modal-invite-accept');
+            await openCoterie(info.coterie_id);
+            goToPage(2);
+          });
+          actions.appendChild(btnOpen);
+        }
+
+        const btnClose = document.createElement('button');
+        btnClose.type = 'button';
+        btnClose.className = 'gothic-btn';
+        btnClose.textContent = 'Cerrar';
+        btnClose.addEventListener('click', () => {
+          state.pendingInviteToken = null;
+          clearInviteTokenFromUrl();
+          closeModal('modal-invite-accept');
+        });
+        actions.appendChild(btnClose);
+        return;
+      }
+
+      if (!state.user) {
+        const hint = document.createElement('p');
+        hint.className = 'form-hint';
+        hint.textContent = 'Inicia sesión o regístrate para aceptar o rechazar esta invitación y unirte automáticamente a la Coterie.';
+        body.appendChild(hint);
+
+        const btnLogin = document.createElement('button');
+        btnLogin.type = 'button';
+        btnLogin.className = 'gothic-btn gothic-btn--primary';
+        btnLogin.textContent = 'Iniciar sesión';
+        btnLogin.addEventListener('click', () => {
+          closeModal('modal-invite-accept');
+          switchAuthTab('login');
+          syncAuthModalUI();
+          openModal('modal-auth');
+        });
+
+        const btnReg = document.createElement('button');
+        btnReg.type = 'button';
+        btnReg.className = 'gothic-btn';
+        btnReg.textContent = 'Registrarse';
+        btnReg.addEventListener('click', () => {
+          closeModal('modal-invite-accept');
+          switchAuthTab('register');
+          syncAuthModalUI();
+          openModal('modal-auth');
+        });
+
+        actions.append(btnReg, btnLogin);
+        return;
+      }
+
+      const btnReject = document.createElement('button');
+      btnReject.type = 'button';
+      btnReject.className = 'gothic-btn';
+      btnReject.textContent = 'Rechazar';
+      btnReject.addEventListener('click', () => {
+        state.pendingInviteToken = null;
+        clearInviteTokenFromUrl();
+        closeModal('modal-invite-accept');
+        window.UIComponents.showToast('Invitación rechazada.', 'info');
+      });
+
+      const btnAccept = document.createElement('button');
+      btnAccept.type = 'button';
+      btnAccept.className = 'gothic-btn gothic-btn--primary';
+      btnAccept.textContent = 'Aceptar invitación';
+      btnAccept.addEventListener('click', async () => {
+        btnAccept.disabled = true;
+        try {
+          const accepted = await window.SupabaseService.acceptCoterieInvitation(rawToken);
+          state.pendingInviteToken = null;
+          clearInviteTokenFromUrl();
+          closeModal('modal-invite-accept');
+          await loadWorkspaceData();
+          await openCoterie(accepted.coterie_id, false);
+          goToPage(2);
+          window.UIComponents.showToast(`Te uniste a "${accepted.coterie_name}" (${accepted.member_count}/6).`, 'ok', 4200);
+        } catch (err) {
+          btnAccept.disabled = false;
+          window.UIComponents.showToast(err?.message || 'No se pudo aceptar la invitación.', 'error', 4800);
+        }
+      });
+
+      actions.append(btnReject, btnAccept);
+    } catch (err) {
+      body.innerHTML = `<p class="capacity-warning">${err?.message || 'No se pudo validar el enlace de invitación.'}</p>`;
+    }
   }
 
   /* --------------------------------------------------------------------------
@@ -1014,6 +1582,10 @@
         syncAuthModalUI();
         updateHeaderLabels();
         await loadWorkspaceData();
+        if (state.user && state.pendingInviteToken) {
+          closeModal('modal-auth');
+          await handleIncomingInvitation(state.pendingInviteToken);
+        }
       });
     } catch (err) {
       console.error('Error conectando con Supabase:', err);
@@ -1104,11 +1676,57 @@
     });
 
     // Modal Coteries
-    document.getElementById('btn-open-coteries').addEventListener('click', () => {
+    document.getElementById('btn-open-coteries').addEventListener('click', async () => {
       renderCoteriesModalList();
       openModal('modal-coteries');
+      await refreshAndRenderCoteriesModal();
     });
     document.getElementById('btn-create-coterie').addEventListener('click', createNewCoterie);
+
+    // Resolución de conflicto Realtime (edición simultánea)
+    document.getElementById('btn-conflict-load-remote').addEventListener('click', resolveConflictLoadRemote);
+    document.getElementById('btn-conflict-keep-mine').addEventListener('click', resolveConflictKeepMine);
+
+    // Modal Invitaciones
+    document.getElementById('btn-generate-invite').addEventListener('click', handleGenerateInvitation);
+    document.getElementById('btn-regenerate-invite').addEventListener('click', handleGenerateInvitation);
+    document.getElementById('btn-copy-invite').addEventListener('click', async () => {
+      const url = document.getElementById('invite-generated-url').value;
+      if (!url) return;
+      try {
+        await copyTextToClipboard(url);
+        window.UIComponents.showToast('Enlace de invitación copiado al portapapeles.', 'ok');
+      } catch (_) {
+        window.UIComponents.showToast('No se pudo copiar automáticamente; selecciona el enlace.', 'error');
+      }
+    });
+    document.getElementById('btn-share-invite').addEventListener('click', async () => {
+      const url = document.getElementById('invite-generated-url').value;
+      if (!url) return;
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: `Invitación a Coterie: ${state.inviteModalCoterieName}`,
+            text: `Únete a la Coterie "${state.inviteModalCoterieName}" en Vampiro: La Mascarada.`,
+            url,
+          });
+          return;
+        } catch (err) {
+          if (err?.name === 'AbortError') return;
+        }
+      }
+      try {
+        await copyTextToClipboard(url);
+        window.UIComponents.showToast('Enlace copiado para compartir.', 'ok');
+      } catch (_) {
+        window.UIComponents.showToast('No se pudo compartir ni copiar el enlace.', 'error');
+      }
+    });
+    document.getElementById('btn-invite-accept-close').addEventListener('click', () => {
+      state.pendingInviteToken = null;
+      clearInviteTokenFromUrl();
+      closeModal('modal-invite-accept');
+    });
 
     // Modal Cuenta
     const openAuthBtn = document.getElementById('btn-open-auth');
@@ -1218,6 +1836,10 @@
     goToPage(readInitialPageFromHash(), false);
     await refreshSupabaseState();
     await loadWorkspaceData();
+    const incomingToken = extractInviteTokenFromUrl();
+    if (incomingToken) {
+      await handleIncomingInvitation(incomingToken);
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);

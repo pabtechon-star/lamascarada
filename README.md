@@ -27,7 +27,9 @@ Aplicación web interactiva en español que digitaliza las **seis páginas compl
 │   ├── cover-art.svg        # Ilustración artística vectorial de portada
 │   └── header-splatter.svg  # Textura de salpicaduras rojas para cabeceras (páginas 2–6)
 └── supabase/
-    └── schema.sql           # Script SQL completo: 10 tablas, índices, triggers, RLS, Storage y Realtime
+    ├── schema.sql                             # Esquema base completo (tablas, RLS, Storage, Realtime)
+    └── migrations/
+        └── 002_collaborative_coteries.sql     # Migración segura: integrantes (máx. 6), invitaciones con hash y RPCs atómicos
 ```
 
 ## Páginas incluidas (fieles al PDF)

@@ -104,11 +104,12 @@
     return m ? m[1].replace('jpeg', 'jpg') : 'png';
   }
 
-  async function uploadImage(userId, coterieId, kind, slotIndex, file) {
+  async function uploadImage(_userId, coterieId, kind, slotIndex, file) {
     if (!client) throw new Error('Supabase no está configurado.');
     const ext = sanitizeExt(file.name);
     const folder = kind === 'domain' ? 'domain-photos' : 'kindred-portraits';
-    const path = `${userId}/${coterieId}/${folder}/slot-${slotIndex}-${Date.now()}.${ext}`;
+    // Ruta colaborativa compartida por todos los integrantes de la Coterie
+    const path = `${coterieId}/${folder}/slot-${slotIndex}-${Date.now()}.${ext}`;
 
     const { error: uploadError } = await client.storage
       .from(window.APP_CONFIG.STORAGE_BUCKET)
@@ -128,11 +129,11 @@
     await client.storage.from(window.APP_CONFIG.STORAGE_BUCKET).remove([storagePath]);
   }
 
-  async function copyStorageObject(sourcePath, userId, destCoterieId, kind, slotIndex) {
+  async function copyStorageObject(sourcePath, _userId, destCoterieId, kind, slotIndex) {
     if (!client || !sourcePath || sourcePath.startsWith('idb::')) return null;
     const ext = sanitizeExt(sourcePath);
     const folder = kind === 'domain' ? 'domain-photos' : 'kindred-portraits';
-    const destPath = `${userId}/${destCoterieId}/${folder}/slot-${slotIndex}-${Date.now()}.${ext}`;
+    const destPath = `${destCoterieId}/${folder}/slot-${slotIndex}-${Date.now()}.${ext}`;
     const { error } = await client.storage
       .from(window.APP_CONFIG.STORAGE_BUCKET)
       .copy(sourcePath, destPath);
@@ -296,16 +297,40 @@
     const s = window.SheetSchema.normalizeCoterie(sheet);
     const coterieId = s.id;
 
-    // 1. Tabla principal coteries
-    const { error: cotErr } = await client.from('coteries').upsert({
-      id: coterieId,
-      owner_id: userId,
-      name: s.coterie.name,
-      coterie_type: s.coterie.coterie_type,
-      objectives: s.coterie.objectives,
-      other_traits: s.coterie.other_traits,
-    }, { onConflict: 'id' });
-    if (cotErr) throw cotErr;
+    // 1. Tabla principal coteries (si ya existe, actualizar sin alterar owner_id técnico)
+    const { data: existingCot, error: existErr } = await client
+      .from('coteries')
+      .select('id, owner_id')
+      .eq('id', coterieId)
+      .maybeSingle();
+    if (existErr) throw existErr;
+
+    if (existingCot) {
+      const { error: updErr } = await client
+        .from('coteries')
+        .update({
+          name: s.coterie.name,
+          coterie_type: s.coterie.coterie_type,
+          objectives: s.coterie.objectives,
+          other_traits: s.coterie.other_traits,
+        })
+        .eq('id', coterieId);
+      if (updErr) throw updErr;
+      s.owner_id = existingCot.owner_id;
+    } else {
+      const { error: insErr } = await client
+        .from('coteries')
+        .insert({
+          id: coterieId,
+          owner_id: userId,
+          name: s.coterie.name,
+          coterie_type: s.coterie.coterie_type,
+          objectives: s.coterie.objectives,
+          other_traits: s.coterie.other_traits,
+        });
+      if (insErr) throw insErr;
+      s.owner_id = userId;
+    }
 
     // 2. Tablas hijas en paralelo
     const domainsPayload = window.SheetSchema.DOMAIN_TYPES.map((t) => ({
@@ -395,7 +420,6 @@
     const firstError = results.find((r) => r.error)?.error;
     if (firstError) throw firstError;
 
-    s.owner_id = userId;
     s.updated_at = new Date().toISOString();
     return s;
   }
@@ -404,6 +428,83 @@
     if (!client) throw new Error('Supabase no está configurado.');
     const { error } = await client.from('coteries').delete().eq('id', coterieId);
     if (error) throw error;
+  }
+
+  /* --------------------------------------------------------------------------
+     Integrantes e invitaciones colaborativas (RPCs atómicos)
+     -------------------------------------------------------------------------- */
+  async function listCoterieMembers(coterieId) {
+    if (!client) return [];
+    const { data, error } = await client.rpc('list_coterie_members', {
+      p_coterie_id: coterieId,
+    });
+    if (error) throw error;
+    return data || [];
+  }
+
+  async function listCoterieInvitations(coterieId) {
+    if (!client) return [];
+    const { data, error } = await client.rpc('list_coterie_invitations', {
+      p_coterie_id: coterieId,
+    });
+    if (error) throw error;
+    return data || [];
+  }
+
+  async function createCoterieInvitation(coterieId, expiresDays = 7) {
+    if (!client) throw new Error('Supabase no está configurado.');
+    const { data, error } = await client.rpc('create_coterie_invitation', {
+      p_coterie_id: coterieId,
+      p_expires_days: expiresDays,
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  async function revokeCoterieInvitation(invitationId) {
+    if (!client) throw new Error('Supabase no está configurado.');
+    const { error } = await client.rpc('revoke_coterie_invitation', {
+      p_invitation_id: invitationId,
+    });
+    if (error) throw error;
+    return true;
+  }
+
+  async function previewCoterieInvitation(rawToken) {
+    if (!client) throw new Error('Supabase no está configurado.');
+    const { data, error } = await client.rpc('preview_coterie_invitation', {
+      p_token: rawToken,
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  async function acceptCoterieInvitation(rawToken) {
+    if (!client) throw new Error('Supabase no está configurado.');
+    const { data, error } = await client.rpc('accept_coterie_invitation', {
+      p_token: rawToken,
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  async function leaveCoterie(coterieId) {
+    if (!client) throw new Error('Supabase no está configurado.');
+    const { error } = await client.rpc('leave_coterie', {
+      p_coterie_id: coterieId,
+    });
+    if (error) throw error;
+    return true;
+  }
+
+  async function removeCoterieMember(coterieId, targetUserId) {
+    if (!client) throw new Error('Supabase no está configurado.');
+    const { error } = await client.rpc('remove_coterie_member', {
+      p_coterie_id: coterieId,
+      p_user_id: targetUserId,
+    });
+    if (error) throw error;
+    return true;
   }
 
   /* --------------------------------------------------------------------------
@@ -429,6 +530,8 @@
       'kindred_opinions',
       'domain_photos',
       'notes',
+      'coterie_members',
+      'coterie_invitations',
     ];
 
     const channel = client.channel(`coterie-sync-${coterieId}`);
@@ -468,6 +571,14 @@
     getCoterieFull,
     saveCoterieFull,
     deleteCoterie,
+    listCoterieMembers,
+    listCoterieInvitations,
+    createCoterieInvitation,
+    revokeCoterieInvitation,
+    previewCoterieInvitation,
+    acceptCoterieInvitation,
+    leaveCoterie,
+    removeCoterieMember,
     subscribeToCoterie,
     unsubscribeRealtime,
   };

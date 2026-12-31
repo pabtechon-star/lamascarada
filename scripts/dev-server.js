@@ -48,6 +48,17 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // Soportar enlaces de invitación tipo /invitacion/XXXXXXXX sin romper rutas relativas
+  if (urlPath.startsWith('/invitacion/')) {
+    const token = urlPath.slice('/invitacion/'.length).replace(/[^a-zA-Z0-9_-]/g, '');
+    res.writeHead(302, {
+      Location: token ? `/?invitacion=${encodeURIComponent(token)}` : '/',
+      'Cache-Control': 'no-store',
+    });
+    res.end();
+    return;
+  }
+
   const normalized = urlPath === '/' ? '/index.html' : urlPath;
   const relPath = normalized.replace(/^\/+/, '');
   const baseName = path.basename(relPath);
