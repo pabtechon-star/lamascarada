@@ -88,7 +88,7 @@
       modeBanner.hidden = true;
       modeBannerText.textContent = '';
       authLabel.textContent = state.user.user_metadata?.display_name || state.user.email?.split('@')[0] || 'Conectado';
-      if (storageNote) storageNote.textContent = 'Almacenamiento activo: Supabase (PostgreSQL + Storage + Realtime)';
+      if (storageNote) storageNote.textContent = 'Almacenamiento activo: Nube';
     } else if (state.supabaseError) {
       modeBanner.hidden = false;
       modeBannerText.textContent = `Conexión con Supabase no disponible: ${state.supabaseError} Se mantiene el guardado local en IndexedDB.`;
