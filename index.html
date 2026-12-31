@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Covered+By+Your+Grace&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="/css/styles.css?v=4" />
-  <link rel="stylesheet" href="/css/print.css?v=4" media="print" />
+  <link rel="stylesheet" href="/css/styles.css?v=5" />
+  <link rel="stylesheet" href="/css/print.css?v=5" media="print" />
 </head>
 <body>
   <!-- Definiciones SVG ornamentales reutilizables fieles al PDF -->
@@ -672,8 +672,16 @@
         <svg class="divider-ornament" viewBox="-96 -12 192 24" width="136" height="18"><use href="#ornament-divider" /></svg>
         <span class="divider-line"></span>
       </div>
+      <div class="sync-status-strip" id="sync-status-strip" data-phase="local">
+        <div class="sync-status-info">
+          <span class="sync-status-main" id="coteries-storage-note">Almacenamiento activo: Local (IndexedDB)</span>
+          <span class="sync-status-local-pill">Copia local conservada</span>
+          <span class="sync-status-detail" id="sync-status-detail"></span>
+        </div>
+        <button type="button" class="gothic-btn sync-retry-btn" id="btn-sync-retry">Sincronizar</button>
+      </div>
       <div class="modal-toolbar">
-        <p class="modal-subtitle" id="coteries-storage-note">Almacenamiento activo: Local (IndexedDB)</p>
+        <p class="modal-subtitle">Tus Coteries e imágenes se conservan siempre en este dispositivo.</p>
         <button type="button" class="gothic-btn gothic-btn--primary" id="btn-create-coterie">+ Nueva Coterie</button>
       </div>
       <div class="coteries-list" id="coteries-list"></div>
@@ -892,12 +900,13 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
 
   <!-- Variables públicas de entorno (generadas desde .env) y lógica modular -->
-  <script src="/js/env.js?v=4" defer></script>
-  <script src="/js/config.js?v=4" defer></script>
-  <script src="/js/sheet-schema.js?v=4" defer></script>
-  <script src="/js/local-store.js?v=4" defer></script>
-  <script src="/js/supabase-client.js?v=4" defer></script>
-  <script src="/js/ui-components.js?v=4" defer></script>
-  <script src="/js/app.js?v=4" defer></script>
+  <script src="/js/env.js?v=5" defer></script>
+  <script src="/js/config.js?v=5" defer></script>
+  <script src="/js/sheet-schema.js?v=5" defer></script>
+  <script src="/js/local-store.js?v=5" defer></script>
+  <script src="/js/supabase-client.js?v=5" defer></script>
+  <script src="/js/sync-engine.js?v=5" defer></script>
+  <script src="/js/ui-components.js?v=5" defer></script>
+  <script src="/js/app.js?v=5" defer></script>
 </body>
 </html>

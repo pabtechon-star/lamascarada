@@ -42,6 +42,9 @@
     inviteModalCoterieId: null,
     inviteModalCoterieName: '',
     lastGeneratedInviteUrl: '',
+    syncPhase: 'local', // 'local' | 'syncing' | 'synced' | 'error'
+    syncPendingCount: 0,
+    syncDetailText: '',
   };
 
   /* --------------------------------------------------------------------------
@@ -88,18 +91,92 @@
       modeBanner.hidden = true;
       modeBannerText.textContent = '';
       authLabel.textContent = state.user.user_metadata?.display_name || state.user.email?.split('@')[0] || 'Conectado';
-      if (storageNote) storageNote.textContent = 'Almacenamiento activo: Nube';
     } else if (state.supabaseError) {
       modeBanner.hidden = false;
       modeBannerText.textContent = `Conexión con Supabase no disponible: ${state.supabaseError} Se mantiene el guardado local en IndexedDB.`;
       authLabel.textContent = 'Cuenta';
-      if (storageNote) storageNote.textContent = 'Almacenamiento activo: Local (IndexedDB)';
     } else {
       modeBanner.hidden = true;
       modeBannerText.textContent = '';
       authLabel.textContent = window.SupabaseService.isConfigured() ? 'Iniciar sesión' : 'Cuenta';
-      if (storageNote) storageNote.textContent = 'Almacenamiento activo: Local (IndexedDB)';
     }
+
+    updateSyncStatusUI();
+  }
+
+  function updateSyncStatusUI(override = null) {
+    if (override) {
+      if (override.phase) state.syncPhase = override.phase;
+      if (typeof override.pendingCount === 'number') state.syncPendingCount = override.pendingCount;
+      if (override.detail !== undefined) state.syncDetailText = override.detail;
+    }
+
+    const strip = document.getElementById('sync-status-strip');
+    const mainEl = document.getElementById('coteries-storage-note');
+    const detailEl = document.getElementById('sync-status-detail');
+    const retryBtn = document.getElementById('btn-sync-retry');
+
+    if (strip) strip.dataset.phase = state.syncPhase;
+
+    if (mainEl) {
+      if (state.syncPhase === 'syncing') {
+        mainEl.textContent = 'Sincronizando con Supabase...';
+      } else if (state.syncPhase === 'synced' && state.user) {
+        mainEl.textContent = 'Almacenamiento activo: Supabase (PostgreSQL + Storage + Realtime)';
+      } else if (state.syncPhase === 'error') {
+        mainEl.textContent = 'Error de sincronización';
+      } else {
+        mainEl.textContent = 'Almacenamiento activo: Local (IndexedDB)';
+      }
+    }
+
+    if (detailEl) {
+      if (state.syncDetailText) {
+        detailEl.textContent = state.syncDetailText;
+      } else if (state.syncPendingCount > 0) {
+        detailEl.textContent = `${state.syncPendingCount} cambio(s) pendiente(s) de sincronizar.`;
+      } else {
+        detailEl.textContent = 'Todos los cambios están respaldados localmente.';
+      }
+    }
+
+    if (retryBtn) {
+      retryBtn.disabled = state.syncPhase === 'syncing' || !state.user;
+      retryBtn.textContent = state.syncPhase === 'error' ? 'Reintentar' : 'Sincronizar';
+    }
+  }
+
+  function handleSyncStatusEvent(ev) {
+    const pending = ev.pendingCount || 0;
+    let detail = '';
+
+    if (ev.phase === 'syncing') {
+      detail = ev.total > 0
+        ? `Procesando ${ev.processed}/${ev.total} elemento(s)...`
+        : 'Comprobando cambios con la nube...';
+      setSaveState('saving', `Sincronizando ${ev.processed}/${ev.total}…`);
+    } else if (ev.phase === 'synced') {
+      detail = pending > 0
+        ? `${pending} cambio(s) pendiente(s). Copia local conservada.`
+        : 'Sincronizado con la nube. Copia local conservada.';
+      setSaveState('saved', 'Sincronizado · Copia local');
+      state.mode = state.user ? 'supabase' : 'local';
+    } else if (ev.phase === 'error') {
+      detail = `${ev.error || 'No se pudo completar la sincronización.'} Puedes reintentar sin perder datos.`;
+      setSaveState('error', pending > 0 ? `Error (${pending} pend.)` : 'Error de sincronización');
+    } else {
+      detail = pending > 0
+        ? `${pending} cambio(s) pendiente(s). Se sincronizarán automáticamente al conectar.`
+        : (ev.reason ? `${ev.reason} Trabajando con la copia local.` : 'Trabajando localmente.');
+      setSaveState('saved', pending > 0 ? `Local (${pending} pend.)` : 'Guardado (local)');
+      state.mode = 'local';
+    }
+
+    updateSyncStatusUI({
+      phase: ev.phase,
+      pendingCount: pending,
+      detail,
+    });
   }
 
   /* --------------------------------------------------------------------------
@@ -440,17 +517,19 @@
     state.lastLocalSaveAt = Date.now();
 
     try {
-      if (state.mode === 'supabase' && state.user) {
-        const saved = await window.SupabaseService.saveCoterieFull(state.activeSheet, state.user.id);
-        state.activeSheet.updated_at = saved.updated_at;
-        state.hasUnsavedLocalChanges = false;
-        setSaveState('saved', 'Guardado en la nube');
-      } else {
-        const saved = await window.LocalStore.saveCoterie(state.activeSheet);
-        state.activeSheet.updated_at = saved.updated_at;
-        state.hasUnsavedLocalChanges = false;
-        setSaveState('saved', 'Guardado (local)');
-      }
+      // SIEMPRE guardar primero en IndexedDB (copia local permanente + cola persistente)
+      const localSaved = await window.LocalStore.saveCoterie(state.activeSheet, {
+        status: 'pending',
+      });
+      state.activeSheet.updated_at = localSaved.updated_at;
+      state.activeSheet._sync = localSaved._sync;
+      await window.LocalStore.enqueueSyncOp({
+        coterie_id: state.activeSheet.id,
+        op_type: 'upsert_coterie',
+        target: 'coterie',
+      });
+
+      const pendingCount = await window.LocalStore.getPendingCount();
 
       // Actualizar metadatos en memoria para el selector de Coteries
       const idx = state.coteriesMeta.findIndex((m) => m.id === state.activeSheet.id);
@@ -465,10 +544,19 @@
       };
       if (idx >= 0) state.coteriesMeta[idx] = entry;
       else state.coteriesMeta.unshift(entry);
+
+      state.hasUnsavedLocalChanges = false;
+      setSaveState('saved', state.user ? 'Guardado local · Sincronizando…' : `Local (${pendingCount} pend.)`);
+      updateSyncStatusUI({ pendingCount });
+
+      // Si hay sesión autenticada y Supabase está configurado, sincronizar en segundo plano
+      if (state.user && window.SupabaseService.isConfigured() && window.SyncEngine) {
+        window.SyncEngine.syncAll({ activeCoterieId: state.activeSheet.id, reason: 'save' });
+      }
     } catch (err) {
       console.error('Error al guardar la ficha:', err);
       setSaveState('error', 'Error al guardar');
-      window.UIComponents.showToast(`No se pudo guardar: ${err.message || err}`, 'error', 4500);
+      window.UIComponents.showToast(`No se pudo guardar: ${err?.message || err}`, 'error', 4500);
     } finally {
       state.isSaving = false;
     }
@@ -495,42 +583,39 @@
       return;
     }
 
-    setSaveState('saving', 'Subiendo imagen…');
+    setSaveState('saving', 'Guardando imagen…');
     try {
-      let result;
-      const prevPath = kind === 'domain'
-        ? state.activeSheet.domain_photos[slotIndex - 1].storage_path
-        : state.activeSheet.kindred[slotIndex - 1].portrait_path;
-
-      if (state.mode === 'supabase' && state.user) {
-        result = await window.SupabaseService.uploadImage(state.user.id, state.activeSheet.id, kind, slotIndex, file);
-        if (prevPath && prevPath !== result.path) {
-          window.SupabaseService.removeStorageObject(prevPath).catch(() => {});
-        }
-      } else {
-        result = await window.LocalStore.saveImage(state.activeSheet.id, kind, slotIndex, file);
-      }
+      // SIEMPRE guardar primero la copia original permanente en IndexedDB
+      const localSaved = await window.LocalStore.saveImage(state.activeSheet.id, kind, slotIndex, file);
 
       if (kind === 'domain') {
         const photo = state.activeSheet.domain_photos[slotIndex - 1];
-        photo.storage_path = result.path;
-        photo.image_url = result.url;
+        photo.storage_path = localSaved.path;
+        photo.image_url = localSaved.url;
         const frame = document.querySelector(`.crop-frame[data-media-kind="domain"][data-slot-index="${slotIndex}"]`);
-        window.UIComponents.updateCropFrameImage(frame, result.url, photo.caption || `Foto de dominio ${slotIndex}`);
+        window.UIComponents.updateCropFrameImage(frame, localSaved.url, photo.caption || `Foto de dominio ${slotIndex}`);
       } else {
         const kindred = state.activeSheet.kindred[slotIndex - 1];
-        kindred.portrait_path = result.path;
-        kindred.portrait_url = result.url;
+        kindred.portrait_path = localSaved.path;
+        kindred.portrait_url = localSaved.url;
         const frame = document.querySelector(`.crop-frame[data-media-kind="kindred"][data-slot-index="${slotIndex}"]`);
-        window.UIComponents.updateCropFrameImage(frame, result.url, kindred.name || `Vástago ${slotIndex}`);
+        window.UIComponents.updateCropFrameImage(frame, localSaved.url, kindred.name || `Vástago ${slotIndex}`);
       }
 
+      // Encolar subida hacia Supabase Storage (sin borrar jamás la copia local)
+      await window.LocalStore.enqueueSyncOp({
+        coterie_id: state.activeSheet.id,
+        op_type: 'upload_image',
+        target: `${kind}:${slotIndex}`,
+        payload: { kind, slot_index: slotIndex },
+      });
+
       await flushSave();
-      window.UIComponents.showToast('Imagen guardada correctamente.', 'ok');
+      window.UIComponents.showToast('Imagen guardada en tu copia local y encolada para sincronización.', 'ok');
     } catch (err) {
-      console.error('Error subiendo imagen:', err);
+      console.error('Error guardando imagen:', err);
       setSaveState('error', 'Error de imagen');
-      window.UIComponents.showToast(`No se pudo subir la imagen: ${err.message || err}`, 'error', 4500);
+      window.UIComponents.showToast(`No se pudo guardar la imagen: ${err?.message || err}`, 'error', 4500);
     }
   }
 
@@ -554,30 +639,31 @@
     if (!ok || !state.activeSheet) return;
 
     try {
+      let prevRemotePath = null;
       if (kind === 'domain') {
         const p = state.activeSheet.domain_photos[slotIndex - 1];
-        if (state.mode === 'supabase' && p.storage_path) {
-          await window.SupabaseService.removeStorageObject(p.storage_path);
-        } else {
-          await window.LocalStore.deleteImage(state.activeSheet.id, 'domain', slotIndex);
-        }
+        prevRemotePath = p.storage_path && !p.storage_path.startsWith('idb::') ? p.storage_path : null;
+        await window.LocalStore.deleteImage(state.activeSheet.id, 'domain', slotIndex);
         p.storage_path = null;
         p.image_url = null;
       } else {
         const k = state.activeSheet.kindred[slotIndex - 1];
-        if (state.mode === 'supabase' && k.portrait_path) {
-          await window.SupabaseService.removeStorageObject(k.portrait_path);
-        } else {
-          await window.LocalStore.deleteImage(state.activeSheet.id, 'kindred', slotIndex);
-        }
+        prevRemotePath = k.portrait_path && !k.portrait_path.startsWith('idb::') ? k.portrait_path : null;
+        await window.LocalStore.deleteImage(state.activeSheet.id, 'kindred', slotIndex);
         k.portrait_path = null;
         k.portrait_url = null;
       }
+      await window.LocalStore.enqueueSyncOp({
+        coterie_id: state.activeSheet.id,
+        op_type: 'delete_image',
+        target: `${kind}:${slotIndex}`,
+        payload: { kind, slot_index: slotIndex, storage_path: prevRemotePath },
+      });
       renderActiveSheet();
       await flushSave();
       window.UIComponents.showToast('Imagen eliminada.', 'ok');
     } catch (err) {
-      window.UIComponents.showToast(`Error al eliminar imagen: ${err.message || err}`, 'error');
+      window.UIComponents.showToast(`Error al eliminar imagen: ${err?.message || err}`, 'error');
     }
   }
 
@@ -586,10 +672,21 @@
      -------------------------------------------------------------------------- */
   async function loadWorkspaceData() {
     try {
-      if (state.mode === 'supabase' && state.user) {
-        state.coteriesMeta = await window.SupabaseService.listCoteries();
+      // 1. Cargar SIEMPRE primero desde IndexedDB (funciona incluso si Supabase está pausado o caído)
+      const localList = await window.LocalStore.listCoteries({ includeDeleted: false });
+      state.coteriesMeta = localList;
+
+      // 2. Si el usuario inició sesión y Supabase responde, sincronizar cola pendiente y copia local
+      if (state.user && window.SupabaseService.isConfigured() && window.SyncEngine) {
+        const syncRes = await window.SyncEngine.syncAll({ reason: 'load' });
+        if (syncRes.available) {
+          state.mode = 'supabase';
+          state.coteriesMeta = await window.LocalStore.listCoteries({ includeDeleted: false });
+        } else {
+          state.mode = 'local';
+        }
       } else {
-        state.coteriesMeta = await window.LocalStore.listCoteries();
+        state.mode = 'local';
       }
 
       const preferredId = localStorage.getItem(window.APP_CONFIG.ACTIVE_COTERIE_PREF_KEY);
@@ -608,7 +705,7 @@
 
       localStorage.setItem(window.APP_CONFIG.ACTIVE_COTERIE_PREF_KEY, targetId);
       renderActiveSheet();
-      setSaveState('saved', state.mode === 'supabase' ? 'Guardado en la nube' : 'Guardado (local)');
+      updateHeaderLabels();
     } catch (err) {
       console.error('Error cargando datos:', err);
       state.activeSheet = window.SheetSchema.createEmptyCoterie();
@@ -620,19 +717,44 @@
 
   async function openCoterie(coterieId, showToastMsg = true) {
     window.SupabaseService.unsubscribeRealtime();
-    let loaded = null;
-    if (state.mode === 'supabase' && state.user) {
-      loaded = await window.SupabaseService.getCoterieFull(coterieId);
-    } else {
-      loaded = await window.LocalStore.getCoterie(coterieId);
+    // Cargar copia local inmediata desde IndexedDB
+    let loaded = await window.LocalStore.getCoterie(coterieId);
+
+    // Si Supabase está disponible y no hay cambios pendientes locales, refrescar y respaldar localmente
+    if (
+      state.mode === 'supabase' &&
+      state.user &&
+      (!loaded || loaded._sync?.status === 'synced')
+    ) {
+      try {
+        const remote = await window.SupabaseService.getCoterieFull(coterieId);
+        if (remote) {
+          loaded = await window.LocalStore.saveCoterie(remote, {
+            fromRemote: true,
+            keepTimestamp: true,
+            remote_updated_at: remote.updated_at,
+            status: 'synced',
+          });
+          remote.domain_photos.forEach((p) => {
+            if (p.image_url) window.SyncEngine?.cacheRemoteImageLocally(remote.id, 'domain', p.slot_index, p.image_url);
+          });
+          remote.kindred.forEach((k) => {
+            if (k.portrait_url) window.SyncEngine?.cacheRemoteImageLocally(remote.id, 'kindred', k.slot_index, k.portrait_url);
+          });
+        }
+      } catch (err) {
+        console.warn('Supabase no disponible al abrir ficha; usando copia local:', err?.message || err);
+        state.mode = 'local';
+      }
     }
+
     if (!loaded) {
       throw new Error('No se encontró la ficha solicitada.');
     }
     state.activeSheet = loaded;
     state.hasUnsavedLocalChanges = false;
-    state.hasRemoteConflict = false;
-    showConflictBanner(false);
+    state.hasRemoteConflict = loaded._sync?.status === 'conflict';
+    showConflictBanner(state.hasRemoteConflict);
     localStorage.setItem(window.APP_CONFIG.ACTIVE_COTERIE_PREF_KEY, loaded.id);
     renderActiveSheet();
 
@@ -680,12 +802,24 @@
       try {
         const refreshed = await window.SupabaseService.getCoterieFull(state.activeSheet.id);
         if (refreshed) {
-          state.activeSheet = refreshed;
+          // Respaldar actualización remota en la copia local permanente
+          state.activeSheet = await window.LocalStore.saveCoterie(refreshed, {
+            fromRemote: true,
+            keepTimestamp: true,
+            remote_updated_at: refreshed.updated_at,
+            status: 'synced',
+          });
+          refreshed.domain_photos.forEach((p) => {
+            if (p.image_url) window.SyncEngine?.cacheRemoteImageLocally(refreshed.id, 'domain', p.slot_index, p.image_url);
+          });
+          refreshed.kindred.forEach((k) => {
+            if (k.portrait_url) window.SyncEngine?.cacheRemoteImageLocally(refreshed.id, 'kindred', k.slot_index, k.portrait_url);
+          });
           state.hasUnsavedLocalChanges = false;
           state.hasRemoteConflict = false;
           showConflictBanner(false);
           renderActiveSheet();
-          setSaveState('saved', 'Sincronizado');
+          setSaveState('saved', 'Sincronizado · Copia local');
           window.UIComponents.showToast('Actualizado por otro integrante.', 'info', 2200);
         }
       } catch (err) {
@@ -695,28 +829,45 @@
   }
 
   async function resolveConflictLoadRemote() {
-    if (!state.activeSheet || state.mode !== 'supabase') return;
+    if (!state.activeSheet || !window.SupabaseService.isConfigured()) return;
     try {
+      // Conservar snapshot de la versión local antes de reemplazar
+      await window.LocalStore.saveSnapshot(state.activeSheet.id, 'local_before_conflict', state.activeSheet);
       const refreshed = await window.SupabaseService.getCoterieFull(state.activeSheet.id);
       if (refreshed) {
-        state.activeSheet = refreshed;
+        state.activeSheet = await window.LocalStore.saveCoterie(refreshed, {
+          fromRemote: true,
+          keepTimestamp: true,
+          remote_updated_at: refreshed.updated_at,
+          status: 'synced',
+        });
       }
       state.hasUnsavedLocalChanges = false;
       state.hasRemoteConflict = false;
       showConflictBanner(false);
       renderActiveSheet();
-      setSaveState('saved', 'Sincronizado');
-      window.UIComponents.showToast('Se cargaron los cambios remotos.', 'ok');
+      setSaveState('saved', 'Sincronizado · Copia local');
+      window.UIComponents.showToast('Se cargaron los cambios remotos (versión local respaldada).', 'ok');
     } catch (err) {
       window.UIComponents.showToast(`Error cargando cambios remotos: ${err?.message || err}`, 'error');
     }
   }
 
   async function resolveConflictKeepMine() {
+    if (!state.activeSheet) return;
     state.hasRemoteConflict = false;
     showConflictBanner(false);
-    await flushSave();
-    window.UIComponents.showToast('Se conservaron y guardaron tus cambios.', 'ok');
+    await window.LocalStore.saveCoterie(state.activeSheet, { status: 'pending' });
+    await window.LocalStore.enqueueSyncOp({
+      coterie_id: state.activeSheet.id,
+      op_type: 'upsert_coterie',
+      target: 'coterie',
+      payload: { forceLocal: true },
+    });
+    if (state.user && window.SyncEngine) {
+      await window.SyncEngine.syncAll({ activeCoterieId: state.activeSheet.id, reason: 'conflict_keep_local' });
+    }
+    window.UIComponents.showToast('Se conservaron tus cambios locales y se encolaron para sincronización.', 'ok');
   }
 
   async function createNewCoterie() {
@@ -809,10 +960,19 @@
     if (!ok) return;
 
     try {
-      if (state.mode === 'supabase' && state.user) {
-        await window.SupabaseService.deleteCoterie(coterieId);
-      } else {
-        await window.LocalStore.deleteCoterie(coterieId);
+      // Marcar como eliminada localmente (tombstone) y encolar eliminación en Supabase
+      await window.LocalStore.markCoterieDeletedLocally(coterieId);
+      await window.LocalStore.enqueueSyncOp({
+        coterie_id: coterieId,
+        op_type: 'delete_coterie',
+        target: 'coterie',
+      });
+
+      if (state.user && window.SupabaseService.isConfigured() && window.SyncEngine) {
+        const res = await window.SyncEngine.syncAll({ reason: 'delete_coterie' });
+        if (res.available && !res.errors?.length) {
+          await window.LocalStore.deleteCoterie(coterieId);
+        }
       }
 
       delete state.membersByCoterie[coterieId];
@@ -1812,6 +1972,20 @@
       });
     });
 
+    // Botón manual de sincronización / reintentar en el gestor de Coteries
+    const syncRetryBtn = document.getElementById('btn-sync-retry');
+    if (syncRetryBtn) {
+      syncRetryBtn.addEventListener('click', () => {
+        if (!state.user) {
+          syncAuthModalUI();
+          openModal('modal-auth');
+          window.UIComponents.showToast('Inicia sesión para sincronizar tus Coteries con Supabase.', 'info');
+          return;
+        }
+        window.SyncEngine?.syncAll({ activeCoterieId: state.activeSheet?.id, reason: 'manual' });
+      });
+    }
+
     // Modal Coteries
     document.getElementById('btn-open-coteries').addEventListener('click', async () => {
       renderCoteriesModalList();
@@ -1967,6 +2141,27 @@
     buildDynamicSheetDom();
     bindEvents();
     goToPage(readInitialPageFromHash(), false);
+
+    if (window.SyncEngine) {
+      window.SyncEngine.start({
+        getUser: () => state.user,
+        onStatus: handleSyncStatusEvent,
+        onConflict: (coterieId) => {
+          if (state.activeSheet?.id === coterieId) {
+            state.hasRemoteConflict = true;
+            showConflictBanner(true);
+            setSaveState('error', 'Conflicto detectado');
+          }
+        },
+        onRemoteUpdated: (remoteSheet) => {
+          if (state.activeSheet?.id === remoteSheet.id && !state.hasUnsavedLocalChanges && !state.hasRemoteConflict) {
+            state.activeSheet = remoteSheet;
+            renderActiveSheet();
+          }
+        },
+      });
+    }
+
     await refreshSupabaseState();
     await loadWorkspaceData();
     const incomingToken = extractInviteTokenFromUrl();

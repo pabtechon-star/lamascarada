@@ -424,6 +424,51 @@
     return s;
   }
 
+  async function checkHealth() {
+    if (!client) return { ok: false, error: 'Cliente de Supabase no inicializado.' };
+    try {
+      const { error } = await client.from('coteries').select('id').limit(1);
+      if (error) {
+        return { ok: false, error: error.message || 'No se pudo consultar la base de datos.' };
+      }
+      return { ok: true, error: null };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Error de red o proyecto pausado.' };
+    }
+  }
+
+  async function getCoterieMetaRemote(coterieId) {
+    if (!client) return null;
+    const { data, error } = await client
+      .from('coteries')
+      .select('id, owner_id, updated_at')
+      .eq('id', coterieId)
+      .maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+
+  async function updateMediaPathInDb(coterieId, kind, slotIndex, storagePath) {
+    if (!client) throw new Error('Supabase no está configurado.');
+    if (kind === 'domain') {
+      const { error } = await client
+        .from('domain_photos')
+        .upsert(
+          { coterie_id: coterieId, slot_index: slotIndex, storage_path: storagePath, image_url: null },
+          { onConflict: 'coterie_id,slot_index' }
+        );
+      if (error) throw error;
+    } else {
+      const { error } = await client
+        .from('kindred')
+        .upsert(
+          { coterie_id: coterieId, slot_index: slotIndex, portrait_path: storagePath, portrait_url: null },
+          { onConflict: 'coterie_id,slot_index' }
+        );
+      if (error) throw error;
+    }
+  }
+
   async function deleteCoterie(coterieId) {
     if (!client) throw new Error('Supabase no está configurado.');
     const { error } = await client.from('coteries').delete().eq('id', coterieId);
@@ -569,7 +614,10 @@
     getSignedUrl,
     listCoteries,
     getCoterieFull,
+    getCoterieMetaRemote,
     saveCoterieFull,
+    updateMediaPathInDb,
+    checkHealth,
     deleteCoterie,
     listCoterieMembers,
     listCoterieInvitations,
