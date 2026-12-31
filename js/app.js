@@ -122,7 +122,7 @@
       if (state.syncPhase === 'syncing') {
         mainEl.textContent = 'Sincronizando con Supabase...';
       } else if (state.syncPhase === 'synced' && state.user) {
-        mainEl.textContent = 'Almacenamiento activo: Supabase (PostgreSQL + Storage + Realtime)';
+        mainEl.textContent = 'Almacenamiento activo: Nube ';
       } else if (state.syncPhase === 'error') {
         mainEl.textContent = 'Error de sincronización';
       } else {
