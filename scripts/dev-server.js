@@ -48,14 +48,21 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // Soportar enlaces de invitación tipo /invitacion/XXXXXXXX sin romper rutas relativas
-  if (urlPath.startsWith('/invitacion/')) {
-    const token = urlPath.slice('/invitacion/'.length).replace(/[^a-zA-Z0-9_-]/g, '');
-    res.writeHead(302, {
-      Location: token ? `/?invitacion=${encodeURIComponent(token)}` : '/',
-      'Cache-Control': 'no-store',
+  // Ruta dinámica /invitacion/:token — sirve index.html con HTTP 200 igual que Cloudflare Worker
+  if (urlPath === '/invitacion' || urlPath === '/invitacion/' || /^\/invitacion\/[^/]+\/?$/.test(urlPath)) {
+    const indexPath = path.join(ROOT_DIR, 'index.html');
+    fs.readFile(indexPath, (err, content) => {
+      if (err) {
+        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Error cargando index.html');
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      res.end(content);
     });
-    res.end();
     return;
   }
 

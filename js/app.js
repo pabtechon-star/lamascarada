@@ -1082,6 +1082,18 @@
   /* --------------------------------------------------------------------------
      Sistema de invitaciones mediante enlaces seguros
      -------------------------------------------------------------------------- */
+  const INVITE_SESSION_KEY = 'vtm_coterie_pending_invite_v1';
+
+  const INVITE_ERROR_TITLES = {
+    invalid: 'Invitación inexistente',
+    expired: 'Invitación expirada',
+    revoked: 'Invitación revocada',
+    used: 'Invitación utilizada',
+    full: 'Coterie completa',
+    already_member: 'Ya perteneces a esta Coterie',
+    connection_error: 'Error de conexión con Supabase',
+  };
+
   function buildInvitationUrl(rawToken) {
     return `${window.location.origin}/invitacion/${encodeURIComponent(rawToken)}`;
   }
@@ -1091,13 +1103,64 @@
     const qToken = params.get('invitacion');
     if (qToken && qToken.trim()) return qToken.trim();
 
-    const m = window.location.pathname.match(/\/invitacion\/([a-zA-Z0-9_-]+)/);
-    return m ? m[1] : null;
+    const m = window.location.pathname.match(/^\/invitacion\/([^/]+)\/?$/);
+    if (m && m[1]) {
+      try {
+        return decodeURIComponent(m[1]).trim();
+      } catch (_) {
+        return m[1].trim();
+      }
+    }
+
+    // Recuperar invitación pendiente si el usuario volvió tras iniciar sesión / confirmar correo
+    if (window.location.pathname === '/invitacion' || window.location.pathname === '/invitacion/') {
+      return '';
+    }
+    try {
+      const saved = sessionStorage.getItem(INVITE_SESSION_KEY);
+      if (saved && saved.trim()) return saved.trim();
+    } catch (_) {
+      // Ignorar si sessionStorage no está disponible
+    }
+    return null;
+  }
+
+  function savePendingInviteToken(token) {
+    state.pendingInviteToken = token || null;
+    try {
+      if (token) sessionStorage.setItem(INVITE_SESSION_KEY, token);
+      else sessionStorage.removeItem(INVITE_SESSION_KEY);
+    } catch (_) {
+      // Ignorar
+    }
   }
 
   function clearInviteTokenFromUrl() {
+    savePendingInviteToken(null);
     const cleanUrl = window.location.origin + '/' + (window.location.hash || '');
     history.replaceState(null, '', cleanUrl);
+  }
+
+  function setInviteScreenVisible(visible) {
+    const screen = document.getElementById('invite-screen');
+    if (screen) screen.hidden = !visible;
+    document.body.classList.toggle('is-invite-view', Boolean(visible));
+  }
+
+  function renderInviteErrorBox(body, statusKey, message) {
+    const errBox = document.createElement('div');
+    errBox.className = 'invite-screen-error';
+
+    const title = document.createElement('p');
+    title.className = 'invite-screen-error-title';
+    title.textContent = INVITE_ERROR_TITLES[statusKey] || 'Invitación no disponible';
+
+    const desc = document.createElement('p');
+    desc.className = 'invite-screen-error-desc';
+    desc.textContent = message || 'No se pudo procesar este enlace de invitación.';
+
+    errBox.append(title, desc);
+    body.appendChild(errBox);
   }
 
   async function copyTextToClipboard(text) {
@@ -1220,62 +1283,115 @@
   }
 
   async function handleIncomingInvitation(rawToken) {
-    if (!rawToken) return;
-    state.pendingInviteToken = rawToken;
     const body = document.getElementById('invite-preview-body');
     const actions = document.getElementById('invite-accept-actions');
-    body.innerHTML = '<p class="modal-subtitle">Validando enlace de invitación…</p>';
+    if (!body || !actions) return;
+
+    const cleanToken = String(rawToken || '').trim();
+    savePendingInviteToken(cleanToken || null);
+    body.innerHTML = '<p class="modal-subtitle" style="text-align:center;">Validando enlace de invitación…</p>';
     actions.innerHTML = '';
-    openModal('modal-invite-accept');
+    setInviteScreenVisible(true);
+
+    const addHomeButton = (label = 'Ir al inicio') => {
+      const btnHome = document.createElement('button');
+      btnHome.type = 'button';
+      btnHome.className = 'gothic-btn';
+      btnHome.textContent = label;
+      btnHome.addEventListener('click', () => {
+        clearInviteTokenFromUrl();
+        setInviteScreenVisible(false);
+        goToPage(1);
+      });
+      actions.appendChild(btnHome);
+    };
+
+    if (!cleanToken) {
+      body.innerHTML = '';
+      renderInviteErrorBox(
+        body,
+        'invalid',
+        'No se incluyó un token de invitación en el enlace. Solicita un nuevo enlace a tu Coterie.'
+      );
+      addHomeButton();
+      return;
+    }
 
     if (!window.SupabaseService.isConfigured()) {
-      body.innerHTML = `<p class="capacity-warning">${getSupabaseUnavailableMessage()}</p>`;
+      body.innerHTML = '';
+      renderInviteErrorBox(body, 'connection_error', getSupabaseUnavailableMessage());
+      const btnRetry = document.createElement('button');
+      btnRetry.type = 'button';
+      btnRetry.className = 'gothic-btn gothic-btn--primary';
+      btnRetry.textContent = 'Reintentar';
+      btnRetry.addEventListener('click', async () => {
+        await refreshSupabaseState();
+        await handleIncomingInvitation(cleanToken);
+      });
+      actions.appendChild(btnRetry);
+      addHomeButton();
       return;
     }
 
     try {
-      const info = await window.SupabaseService.previewCoterieInvitation(rawToken);
+      const info = await window.SupabaseService.previewCoterieInvitation(cleanToken);
       body.innerHTML = '';
       actions.innerHTML = '';
 
-      const card = document.createElement('div');
-      card.className = 'invite-preview-card';
+      const memberCount = typeof info.member_count === 'number' ? info.member_count : null;
+      const maxMembers = info.max_members || MAX_MEMBERS;
+      const slotsLeft = memberCount !== null ? Math.max(0, maxMembers - memberCount) : null;
 
-      if (info.coterie_name) {
-        const title = document.createElement('p');
-        title.className = 'invite-preview-title';
-        title.textContent = `Coterie: ${info.coterie_name}`;
-        card.appendChild(title);
+      if (info.coterie_name || info.inviter_name || memberCount !== null) {
+        const card = document.createElement('div');
+        card.className = 'invite-screen-card';
+
+        if (info.coterie_name) {
+          const title = document.createElement('h2');
+          title.className = 'invite-screen-coterie';
+          title.textContent = info.coterie_name;
+          card.appendChild(title);
+        }
+
+        if (info.inviter_name) {
+          const inviter = document.createElement('p');
+          inviter.className = 'invite-screen-inviter';
+          inviter.textContent = `Invitado por: ${info.inviter_name}`;
+          card.appendChild(inviter);
+        }
+
+        if (memberCount !== null) {
+          const metrics = document.createElement('div');
+          metrics.className = 'invite-screen-metrics';
+
+          const statMembers = document.createElement('div');
+          statMembers.className = 'invite-stat';
+          statMembers.innerHTML = `<span class="invite-stat-label">Integrantes actuales</span><strong class="invite-stat-value">${memberCount}/${maxMembers}</strong>`;
+
+          const statSlots = document.createElement('div');
+          statSlots.className = 'invite-stat';
+          statSlots.innerHTML = `<span class="invite-stat-label">Espacios disponibles</span><strong class="invite-stat-value">${slotsLeft}</strong>`;
+
+          metrics.append(statMembers, statSlots);
+          card.appendChild(metrics);
+        }
+
+        if (info.expires_at) {
+          const exp = document.createElement('p');
+          exp.className = 'invite-screen-expires';
+          exp.textContent = `Enlace válido hasta: ${formatDate(info.expires_at)}`;
+          card.appendChild(exp);
+        }
+
+        body.appendChild(card);
       }
-
-      if (info.inviter_name) {
-        const inviter = document.createElement('p');
-        inviter.className = 'invite-preview-detail';
-        inviter.textContent = `Invitado por: ${info.inviter_name}`;
-        card.appendChild(inviter);
-      }
-
-      if (typeof info.member_count === 'number') {
-        const count = document.createElement('p');
-        count.className = 'invite-preview-detail';
-        count.textContent = `Integrantes actuales: ${info.member_count}/${info.max_members || MAX_MEMBERS}`;
-        card.appendChild(count);
-      }
-
-      if (info.expires_at) {
-        const exp = document.createElement('p');
-        exp.className = 'invite-preview-detail';
-        exp.textContent = `Expira: ${formatDate(info.expires_at)}`;
-        card.appendChild(exp);
-      }
-
-      body.appendChild(card);
 
       if (!info.valid) {
-        const msg = document.createElement('p');
-        msg.className = 'capacity-warning';
-        msg.textContent = info.reason || 'El enlace de invitación no es válido.';
-        body.appendChild(msg);
+        renderInviteErrorBox(
+          body,
+          info.status || 'invalid',
+          info.reason || 'El enlace de invitación no existe o ya no es válido.'
+        );
 
         if (info.already_member && info.coterie_id) {
           const btnOpen = document.createElement('button');
@@ -1283,95 +1399,116 @@
           btnOpen.className = 'gothic-btn gothic-btn--primary';
           btnOpen.textContent = 'Abrir Coterie';
           btnOpen.addEventListener('click', async () => {
-            state.pendingInviteToken = null;
             clearInviteTokenFromUrl();
-            closeModal('modal-invite-accept');
+            setInviteScreenVisible(false);
             await openCoterie(info.coterie_id);
             goToPage(2);
           });
           actions.appendChild(btnOpen);
         }
 
-        const btnClose = document.createElement('button');
-        btnClose.type = 'button';
-        btnClose.className = 'gothic-btn';
-        btnClose.textContent = 'Cerrar';
-        btnClose.addEventListener('click', () => {
-          state.pendingInviteToken = null;
-          clearInviteTokenFromUrl();
-          closeModal('modal-invite-accept');
-        });
-        actions.appendChild(btnClose);
+        addHomeButton();
         return;
       }
 
       if (!state.user) {
         const hint = document.createElement('p');
         hint.className = 'form-hint';
-        hint.textContent = 'Inicia sesión o regístrate para aceptar o rechazar esta invitación y unirte automáticamente a la Coterie.';
+        hint.style.textAlign = 'center';
+        hint.textContent = 'Inicia sesión o regístrate para aceptar o rechazar esta invitación. Al autenticarte regresarás automáticamente aquí.';
         body.appendChild(hint);
-
-        const btnLogin = document.createElement('button');
-        btnLogin.type = 'button';
-        btnLogin.className = 'gothic-btn gothic-btn--primary';
-        btnLogin.textContent = 'Iniciar sesión';
-        btnLogin.addEventListener('click', () => {
-          closeModal('modal-invite-accept');
-          switchAuthTab('login');
-          syncAuthModalUI();
-          openModal('modal-auth');
-        });
 
         const btnReg = document.createElement('button');
         btnReg.type = 'button';
         btnReg.className = 'gothic-btn';
         btnReg.textContent = 'Registrarse';
         btnReg.addEventListener('click', () => {
-          closeModal('modal-invite-accept');
           switchAuthTab('register');
           syncAuthModalUI();
           openModal('modal-auth');
         });
 
-        actions.append(btnReg, btnLogin);
+        const btnLogin = document.createElement('button');
+        btnLogin.type = 'button';
+        btnLogin.className = 'gothic-btn gothic-btn--primary';
+        btnLogin.textContent = 'Iniciar sesión';
+        btnLogin.addEventListener('click', () => {
+          switchAuthTab('login');
+          syncAuthModalUI();
+          openModal('modal-auth');
+        });
+
+        const btnRejectAnon = document.createElement('button');
+        btnRejectAnon.type = 'button';
+        btnRejectAnon.className = 'gothic-btn';
+        btnRejectAnon.textContent = 'RECHAZAR INVITACIÓN';
+        btnRejectAnon.addEventListener('click', () => {
+          clearInviteTokenFromUrl();
+          setInviteScreenVisible(false);
+          goToPage(1);
+          window.UIComponents.showToast('Invitación rechazada.', 'info');
+        });
+
+        actions.append(btnReg, btnLogin, btnRejectAnon);
         return;
       }
 
       const btnReject = document.createElement('button');
       btnReject.type = 'button';
       btnReject.className = 'gothic-btn';
-      btnReject.textContent = 'Rechazar';
+      btnReject.textContent = 'RECHAZAR INVITACIÓN';
       btnReject.addEventListener('click', () => {
-        state.pendingInviteToken = null;
         clearInviteTokenFromUrl();
-        closeModal('modal-invite-accept');
+        setInviteScreenVisible(false);
+        goToPage(1);
         window.UIComponents.showToast('Invitación rechazada.', 'info');
       });
 
       const btnAccept = document.createElement('button');
       btnAccept.type = 'button';
       btnAccept.className = 'gothic-btn gothic-btn--primary';
-      btnAccept.textContent = 'Aceptar invitación';
+      btnAccept.textContent = 'ACEPTAR INVITACIÓN';
       btnAccept.addEventListener('click', async () => {
         btnAccept.disabled = true;
+        btnAccept.textContent = 'Uniéndose…';
         try {
-          const accepted = await window.SupabaseService.acceptCoterieInvitation(rawToken);
-          state.pendingInviteToken = null;
+          const accepted = await window.SupabaseService.acceptCoterieInvitation(cleanToken);
           clearInviteTokenFromUrl();
-          closeModal('modal-invite-accept');
+          setInviteScreenVisible(false);
           await loadWorkspaceData();
           await openCoterie(accepted.coterie_id, false);
           goToPage(2);
-          window.UIComponents.showToast(`Te uniste a "${accepted.coterie_name}" (${accepted.member_count}/6).`, 'ok', 4200);
+          window.UIComponents.showToast(
+            `Te uniste a "${accepted.coterie_name}" (${accepted.member_count}/${accepted.max_members || MAX_MEMBERS}).`,
+            'ok',
+            4500
+          );
         } catch (err) {
           btnAccept.disabled = false;
-          window.UIComponents.showToast(err?.message || 'No se pudo aceptar la invitación.', 'error', 4800);
+          btnAccept.textContent = 'ACEPTAR INVITACIÓN';
+          const msg = err?.message || 'No se pudo aceptar la invitación.';
+          window.UIComponents.showToast(msg, 'error', 5000);
+          // Revalidar estado actual por si expiró, se revocó o se llenó entre carga y clic
+          await handleIncomingInvitation(cleanToken);
         }
       });
 
       actions.append(btnReject, btnAccept);
     } catch (err) {
-      body.innerHTML = `<p class="capacity-warning">${err?.message || 'No se pudo validar el enlace de invitación.'}</p>`;
+      body.innerHTML = '';
+      actions.innerHTML = '';
+      renderInviteErrorBox(
+        body,
+        'connection_error',
+        `No se pudo verificar la invitación con Supabase: ${err?.message || 'error de red o servidor'}.`
+      );
+      const btnRetry = document.createElement('button');
+      btnRetry.type = 'button';
+      btnRetry.className = 'gothic-btn gothic-btn--primary';
+      btnRetry.textContent = 'Reintentar';
+      btnRetry.addEventListener('click', () => handleIncomingInvitation(cleanToken));
+      actions.appendChild(btnRetry);
+      addHomeButton();
     }
   }
 
@@ -1722,11 +1859,7 @@
         window.UIComponents.showToast('No se pudo compartir ni copiar el enlace.', 'error');
       }
     });
-    document.getElementById('btn-invite-accept-close').addEventListener('click', () => {
-      state.pendingInviteToken = null;
-      clearInviteTokenFromUrl();
-      closeModal('modal-invite-accept');
-    });
+    // (Botón de cierre del antiguo modal eliminado; la pantalla dedicada gestiona sus propios botones)
 
     // Modal Cuenta
     const openAuthBtn = document.getElementById('btn-open-auth');
@@ -1837,7 +1970,7 @@
     await refreshSupabaseState();
     await loadWorkspaceData();
     const incomingToken = extractInviteTokenFromUrl();
-    if (incomingToken) {
+    if (incomingToken !== null) {
       await handleIncomingInvitation(incomingToken);
     }
   }

@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Covered+By+Your+Grace&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="css/styles.css?v=3" />
-  <link rel="stylesheet" href="css/print.css?v=3" media="print" />
+  <link rel="stylesheet" href="/css/styles.css?v=4" />
+  <link rel="stylesheet" href="/css/print.css?v=4" media="print" />
 </head>
 <body>
   <!-- Definiciones SVG ornamentales reutilizables fieles al PDF -->
@@ -182,7 +182,7 @@
       <!-- ================================================================ -->
       <section class="sheet-page sheet-page--cover is-active" id="page-1" data-page="1" aria-label="Página 1: Portada">
         <div class="cover-canvas">
-          <img src="assets/cover-art.svg" alt="Ilustración gótica de portada Vampiro: La Mascarada" class="cover-bg-img" id="cover-bg-img" />
+          <img src="/assets/cover-art.svg" alt="Ilustración gótica de portada Vampiro: La Mascarada" class="cover-bg-img" id="cover-bg-img" />
           <div class="cover-fallback-art" aria-hidden="true"></div>
           <div class="cover-vignette" aria-hidden="true"></div>
 
@@ -259,7 +259,7 @@
       <section class="sheet-page" id="page-2" data-page="2" aria-label="Página 2: Coterie y Dominio">
         <!-- Cabecera editorial con salpicadura roja -->
         <header class="sheet-header sheet-header--tall">
-          <img src="assets/header-splatter.svg" alt="" class="header-splatter-img" aria-hidden="true" />
+          <img src="/assets/header-splatter.svg" alt="" class="header-splatter-img" aria-hidden="true" />
           <div class="sheet-header-inner">
             <div class="sheet-header-spacer"></div>
             <div class="vtm-wordmark vtm-wordmark--header">
@@ -401,7 +401,7 @@
       <!-- ================================================================ -->
       <section class="sheet-page" id="page-3" data-page="3" aria-label="Página 3: Ventajas, Defectos, Trasfondos y Otros Rasgos">
         <header class="sheet-header sheet-header--compact">
-          <img src="assets/header-splatter.svg" alt="" class="header-splatter-img" aria-hidden="true" />
+          <img src="/assets/header-splatter.svg" alt="" class="header-splatter-img" aria-hidden="true" />
           <div class="sheet-header-inner">
             <div class="sheet-header-spacer"></div>
             <div class="vtm-wordmark vtm-wordmark--compact">
@@ -500,7 +500,7 @@
       <!-- ================================================================ -->
       <section class="sheet-page" id="page-4" data-page="4" aria-label="Página 4: Fotos de Dominio">
         <header class="sheet-header sheet-header--compact">
-          <img src="assets/header-splatter.svg" alt="" class="header-splatter-img" aria-hidden="true" />
+          <img src="/assets/header-splatter.svg" alt="" class="header-splatter-img" aria-hidden="true" />
           <div class="sheet-header-inner">
             <div class="sheet-header-spacer"></div>
             <div class="vtm-wordmark vtm-wordmark--compact">
@@ -548,7 +548,7 @@
       <!-- ================================================================ -->
       <section class="sheet-page" id="page-5" data-page="5" aria-label="Página 5: Vástagos">
         <header class="sheet-header sheet-header--compact">
-          <img src="assets/header-splatter.svg" alt="" class="header-splatter-img" aria-hidden="true" />
+          <img src="/assets/header-splatter.svg" alt="" class="header-splatter-img" aria-hidden="true" />
           <div class="sheet-header-inner">
             <div class="sheet-header-spacer"></div>
             <div class="vtm-wordmark vtm-wordmark--compact">
@@ -596,7 +596,7 @@
       <!-- ================================================================ -->
       <section class="sheet-page" id="page-6" data-page="6" aria-label="Página 6: Notas">
         <header class="sheet-header sheet-header--compact">
-          <img src="assets/header-splatter.svg" alt="" class="header-splatter-img" aria-hidden="true" />
+          <img src="/assets/header-splatter.svg" alt="" class="header-splatter-img" aria-hidden="true" />
           <div class="sheet-header-inner">
             <div class="sheet-header-spacer"></div>
             <div class="vtm-wordmark vtm-wordmark--compact">
@@ -817,27 +817,45 @@
   </div>
 
   <!-- ==================================================================== -->
-  <!-- MODAL: ACEPTAR / RECHAZAR INVITACIÓN A COTERIE                       -->
+  <!-- PANTALLA DEDICADA: INVITACIÓN A COTERIE (/invitacion/:token)         -->
   <!-- ==================================================================== -->
-  <div class="modal-overlay no-print" id="modal-invite-accept" hidden role="dialog" aria-modal="true" aria-labelledby="modal-invite-accept-title">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2 class="modal-title" id="modal-invite-accept-title">Invitación a Coterie</h2>
-        <button type="button" class="modal-close" id="btn-invite-accept-close" aria-label="Cerrar">×</button>
-      </div>
-      <div class="section-divider modal-divider" aria-hidden="true">
-        <span class="divider-line"></span>
-        <svg class="divider-ornament" viewBox="-96 -12 192 24" width="136" height="18"><use href="#ornament-divider" /></svg>
-        <span class="divider-line"></span>
+  <section class="invite-screen no-print" id="invite-screen" hidden aria-label="Invitación a Coterie">
+    <div class="invite-screen-sheet">
+      <header class="sheet-header sheet-header--tall">
+        <img src="/assets/header-splatter.svg" alt="" class="header-splatter-img" aria-hidden="true" />
+        <div class="sheet-header-inner">
+          <div class="sheet-header-spacer"></div>
+          <div class="vtm-wordmark vtm-wordmark--header">
+            <div class="vtm-rule"></div>
+            <div class="vtm-title">VAMPIRO</div>
+            <div class="vtm-rule"></div>
+            <div class="vtm-subtitle">LA MASCARADA</div>
+            <svg class="header-ankh" viewBox="0 0 24 36" width="12" height="18" aria-hidden="true"><use href="#ankh-symbol" /></svg>
+          </div>
+          <div class="sheet-header-right">
+            <span class="header-script-coterie header-script-coterie--lg">COTERIE</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="invite-screen-panel">
+        <h1 class="invite-screen-heading">INVITACIÓN A COTERIE</h1>
+        <div class="section-divider" aria-hidden="true">
+          <span class="divider-line"></span>
+          <svg class="divider-ornament" viewBox="-96 -12 192 24" width="168" height="22"><use href="#ornament-divider" /></svg>
+          <span class="divider-line"></span>
+        </div>
+
+        <div id="invite-preview-body" class="invite-screen-body">
+          <p class="modal-subtitle">Validando enlace de invitación…</p>
+        </div>
+
+        <div class="invite-screen-actions" id="invite-accept-actions"></div>
       </div>
 
-      <div id="invite-preview-body" class="invite-preview-body">
-        <p class="modal-subtitle">Validando enlace de invitación…</p>
-      </div>
-
-      <div class="modal-actions" id="invite-accept-actions"></div>
+      <div class="sheet-footer-splatter" aria-hidden="true"></div>
     </div>
-  </div>
+  </section>
 
   <!-- ==================================================================== -->
   <!-- MODAL: CONFIRMACIÓN                                                  -->
@@ -874,12 +892,12 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
 
   <!-- Variables públicas de entorno (generadas desde .env) y lógica modular -->
-  <script src="js/env.js?v=3" defer></script>
-  <script src="js/config.js?v=3" defer></script>
-  <script src="js/sheet-schema.js?v=3" defer></script>
-  <script src="js/local-store.js?v=3" defer></script>
-  <script src="js/supabase-client.js?v=3" defer></script>
-  <script src="js/ui-components.js?v=3" defer></script>
-  <script src="js/app.js?v=3" defer></script>
+  <script src="/js/env.js?v=4" defer></script>
+  <script src="/js/config.js?v=4" defer></script>
+  <script src="/js/sheet-schema.js?v=4" defer></script>
+  <script src="/js/local-store.js?v=4" defer></script>
+  <script src="/js/supabase-client.js?v=4" defer></script>
+  <script src="/js/ui-components.js?v=4" defer></script>
+  <script src="/js/app.js?v=4" defer></script>
 </body>
 </html>
